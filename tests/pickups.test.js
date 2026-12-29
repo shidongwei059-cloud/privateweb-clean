@@ -28,6 +28,9 @@ test('all 22 interior pickups have solid support and clearance at their centers 
       assert.ok(mesh.boundingSphere?.radius > 0)
       assert.ok(mesh.index.count > 0)
       assert.equal(mesh.attributes.bakeUV.count, mesh.attributes.position.count)
+      assert.ok(mesh.attributes.bakeUV.normalized && mesh.attributes.bakeUV.array instanceof Uint16Array)
+      assert.ok(mesh.attributes.tint.normalized && mesh.attributes.tint.array instanceof Uint8Array)
+      assert.equal(mesh.attributes.tint.count, mesh.attributes.position.count)
     }
     const furniture = Object.values(geometry).map((geo) => new Mesh(geo, material))
     for (const [spot, [x, y, z, yaw = 0]] of Object.entries(layout.spots)) {

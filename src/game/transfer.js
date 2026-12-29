@@ -13,9 +13,16 @@ const flags = new Set([
   'down',
   'valveA',
   'valveB',
-  ...['ring', 'television', 'surge', 'siren', 'visitor', 'curtain', ...floorRooms.map((k) => k + '-omen')].map(
-    (k) => 'e' + k,
-  ),
+  ...[
+    'ring',
+    'television',
+    'surge',
+    'siren',
+    'visitor',
+    'curtain',
+    'procession',
+    ...floorRooms.map((k) => k + '-omen'),
+  ].map((k) => 'e' + k),
 ])
 const active = (record) => Object.keys(record).filter((k) => record[k] === true)
 const snapshotKeys = [

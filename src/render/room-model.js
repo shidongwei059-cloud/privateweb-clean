@@ -1,6 +1,7 @@
 import { BufferGeometry, BufferAttribute, Vector3, Sphere } from 'three'
 import { builder } from './kit.js'
 import { prepareBake } from './baked.js'
+import { lightGrid } from './grid.js'
 
 // Both paths use the same geometry and deterministic lightmap coordinates.
 // No GPU resources are touched until the player actually enters this room.
@@ -8,7 +9,8 @@ export function buildRoom(id, furnish) {
   const kit = builder()
   furnish(kit)
   const model = kit.finish()
-  prepareBake(id, model.geometry)
+  const { charts } = prepareBake(id, model.geometry)
+  lightGrid(model.geometry, model.joints, charts)
   return model
 }
 

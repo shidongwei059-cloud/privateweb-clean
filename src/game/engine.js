@@ -37,12 +37,13 @@ function notice(s, p, text) {
   event(s, 'notice', { id: p.id, text })
 }
 function mark(s, p, id) {
-  if (!s.notes.includes(id)) {
+  const first = !s.notes.includes(id)
+  if (first) {
     s.notes.push(id)
     s.progress++
     if (s.team) event(s, 'share', { id: p.id, text: p.name + ' 找到了《' + names[id] + '》' })
   }
-  event(s, 'read', { id: p.id, key: id })
+  event(s, 'read', { id: p.id, key: id, first })
 }
 function complete(s, ending) {
   s.status = 'won'
@@ -207,6 +208,19 @@ function jump(s, p, room) {
   s.seen[room] = true
   event(s, 'door', { id: p.id, from, room, text: locationName(s, room) })
   if (room === 'home') s.flags.enterHome = true
+  // Five lights for the five missing names. This is a shared sight line
+  // from 404, before the fuse can bring the stairwell back to life.
+  if (
+    room === 'hall' &&
+    from === 'home' &&
+    s.mode === 'story' &&
+    s.flags.fuse &&
+    !s.flags.office &&
+    !s.flags.eprocession
+  ) {
+    special(s, p, 'procession')
+    s.nextEcho = Math.max(s.nextEcho, s.time + 10)
+  }
   if (fresh && room === 'office') special(s, p, 'ring')
   // A nearby red veil can cross one threshold in pursuit. There is a tell
   // and a delay before it emerges. Never pull it away from a teammate.
@@ -541,6 +555,7 @@ function chase(s, e, dt, cfg) {
     if (!e.lonely) e.lonely = s.time
     if (s.time > e.lonely + 5.6) e.dead = s.time
     e.strike = 0
+    delete e.rush
     return
   }
   e.lonely = 0
@@ -557,6 +572,10 @@ function chase(s, e, dt, cfg) {
     .sort((a, b) => dist(a, e) - dist(b, e))[0]
   const d = p ? dist(e, p) : Infinity
   const seen = p && clear(e.room, p, e)
+  // A single audible stop before a short charge. Lose the lock if the
+  // quarry goes quiet, breaks sight or leaves. A second investigator
+  // cannot be substituted mid-charge.
+  if (e.rush && (!seen || e.rush.id !== p.id || s.time >= e.rush.end || d <= 1.18)) delete e.rush
   if (!ghost && p) {
     e.trail = { x: p.x, z: p.z, until: s.time + 3.6 }
   }
@@ -592,6 +611,29 @@ function chase(s, e, dt, cfg) {
     event(s, 'lunge', { room: e.room, id: p.id })
     return
   }
+  if (
+    !ghost &&
+    s.difficulty !== 'calm' &&
+    !e.rushed &&
+    seen &&
+    d > 3.1 &&
+    d < 5.1 &&
+    s.time - e.born > 0.81 &&
+    (p.torch || p.speed > 2.55) &&
+    !s.enemies.some(
+      (other) => other !== e && other.room === e.room && !other.dead && (other.strike || other.rush),
+    )
+  ) {
+    const at = s.time + 0.61 + (((s.seed ^ e.id) >>> 0) % 23) * 0.011
+    e.rush = { id: p.id, start: s.time, at, end: at + 0.87 }
+    e.rushed = true
+    event(s, 'charge', { who: e.id, room: e.room, id: p.id })
+  }
+  if (e.rush && s.time < e.rush.at) {
+    e.yaw += wrap(bearing(e, p) - e.yaw) * Math.min(1, dt * 9)
+    e.repath = 0
+    return
+  }
   if (e.repath < s.time || !e.goal || dist(e, e.goal) < 0.15) {
     let dest = p
     if (!p) {
@@ -613,7 +655,8 @@ function chase(s, e, dt, cfg) {
   if (!e.goal) return
   const yaw = bearing(e, e.goal)
   e.yaw += wrap(yaw - e.yaw) * Math.min(1, dt * 10)
-  const speed = (ghost ? 1.51 : e.searching ? 0.74 : 1.17) * cfg.pace * (s.time - e.born < 0.65 ? 0.59 : 1)
+  const pace = ghost ? 1.51 : e.searching ? 0.74 : e.rush ? 2.87 : 1.17
+  const speed = pace * cfg.pace * (s.time - e.born < 0.65 ? 0.59 : 1)
   const x = e.x,
     z = e.z
   const v = Math.min(dist(e.goal, e), dt * speed)

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createGame, act, step, dropPlayer } from '../src/game/engine.js'
-import { available } from '../src/game/actions.js'
+import { available, targeting } from '../src/game/actions.js'
 import { answer, minSwitchMoves, circuit } from '../src/game/story.js'
 import { navigation, clear, asPoint, dist, layouts, free } from '../src/game/world.js'
 import { testingPlayer } from './journey.js'
@@ -22,6 +22,20 @@ test('every interaction in each level has a reachable line of sight', () => {
     }
   }
 })
+test('looking over nearby supplies clears the prompt without losing the pickup', () => {
+  const g = createGame({ seed: 129 })
+  const p = g.players[1]
+  const supply = { key: 'loot1', item: 'med', x: p.x, z: p.z - 0.8, y: 0.57 }
+  p.yaw = 0
+  p.pitch = 0.05
+  assert.equal(targeting(g, p, [supply]), null)
+  assert.equal(targeting(g, p, [{ ...supply, item: 'tape' }]).key, 'loot1')
+  p.pitch = -0.39
+  assert.equal(targeting(g, p, [supply]), supply)
+  p.pitch = -1.01
+  assert.equal(targeting(g, p, [supply]), supply)
+})
+
 test('campaign variations are reproducible and puzzles have valid solutions', () => {
   const seen = new Set()
   for (let seed = 0; seed < 512; seed++) {
@@ -146,4 +160,40 @@ test('torch, flares, hiding and medicine have distinct effects', () => {
   assert.equal(x, p.x)
   act(g, '1', { type: 'escape' })
   assert.equal(p.hidden, false)
+})
+
+test('the five lanterns appear once per campaign after bringing the fuse out of 404', () => {
+  for (const team of [false, true]) {
+    const g = createGame({
+      seed: 9,
+      difficulty: 'calm',
+      roster: team
+        ? [
+            { id: '1', name: '甲' },
+            { id: '2', name: '乙' },
+          ]
+        : undefined,
+    })
+    const bot = testingPlayer(g)
+    const count = () => g.events.filter((e) => e.key === 'procession').length
+    bot.go('home')
+    bot.go('hall')
+    assert.equal(count(), 0)
+    bot.solve('home')
+    bot.use('cache')
+    bot.go('hall')
+    assert.ok(g.flags.eprocession)
+    assert.equal(count(), 1)
+    assert.equal(g.echo.room, 'hall')
+    assert.equal(g.echo.key, 'procession')
+    assert.ok(g.nextEcho > g.time + 7)
+    bot.go('home')
+    bot.go('hall')
+    assert.equal(count(), 1)
+  }
+  const challenge = createGame({ mode: 'challenge', seed: 18, difficulty: 'calm' })
+  const bot = testingPlayer(challenge)
+  bot.go('home')
+  bot.go('hall')
+  assert.equal(challenge.flags.eprocession, undefined)
 })

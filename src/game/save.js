@@ -183,11 +183,13 @@ export function preferences() {
     volume: 0.72,
     motion: !still,
     flashes: !still,
+    frights: !still,
     brightness: 1.09,
     quality: 'auto',
     guide: true,
     caption: true,
     labels: true,
+    swapStick: false,
     muted: false,
     difficulty: 'normal',
   }

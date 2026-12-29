@@ -9,7 +9,8 @@ const densities = { home: 68, office: 68, laundry: 64, archive: 52, zero: 38, wa
 function faces(g, charts, bounds) {
   const { position, normal, info } = g.attributes
   const index = g.index.array
-  const uv = new BufferAttribute(new Float32Array(position.count * 2), 2)
+  // At 2048² the maximum coordinate error stays below 1/60 of a texel.
+  const uv = new BufferAttribute(new Uint16Array(position.count * 2), 2, true)
   g.setAttribute('bakeUV', uv)
   const read = (i) => new Vector3().fromBufferAttribute(position, i)
   // BoxGeometry and PlaneGeometry use separate grids per face. A 3 x 3
@@ -51,6 +52,7 @@ function faces(g, charts, bounds) {
     const scale = kind === 13 ? 0.38 : normalAxis.y < -0.95 ? 0.47 : origin.y > 3.79 ? 0.65 : 1
     const swap = b > a
     charts.push({
+      offset: i,
       uv,
       base,
       n,

@@ -80,13 +80,13 @@ export function targeting(s, p, options = available(s, p)) {
     const slope = Math.atan2(o.y - 1.56, distance)
     const entry = o.door && o.goal && distance < 1.4
     if (distance > 0.37 && turn > (entry ? 1.67 : 1.03 + clamp(1 - distance, 0, 0.45))) continue
-    if (Math.abs(p.pitch - slope) > 1.42) continue
+    // A supply underfoot shouldn't keep the pickup prompt on screen while
+    // looking across the courtyard. Allow a little beyond the bottom edge.
+    const supply = o.item === 'med' || o.item === 'ammo'
+    const tilt = Math.abs(p.pitch - slope)
+    if (tilt > (supply ? 0.73 : 1.42)) continue
     const score =
-      turn * 1.2 +
-      Math.abs(p.pitch - slope) * 0.8 +
-      distance * 0.32 -
-      (o.goal ? 0.34 : 0) -
-      (o.key.startsWith('aid') ? 0.6 : 0)
+      turn * 1.2 + tilt * 0.8 + distance * 0.32 - (o.goal ? 0.34 : 0) - (o.key.startsWith('aid') ? 0.6 : 0)
     if (score < bestScore) {
       bestScore = score
       best = o

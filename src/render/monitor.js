@@ -53,20 +53,8 @@ export function cameraTape(renderer, u, software) {
     lens = new T.PerspectiveCamera(55, 4 / 3, 0.05, 16)
     lens.position.set(cameraSite.x, 2.64, cameraSite.z)
     screen = new T.WebGLRenderTarget(448, 336, { depthBuffer: true })
-    person = createActor('ally', p.variant)
-    visitor = createActor('bride')
-    // The security feed is a linear render target, unlike the display canvas.
-    // Compensate on the two figures to match the room's display-space shader.
-    for (const actor of [person, visitor]) {
-      const material = actor.root.children.find((part) => part.isSkinnedMesh)?.material
-      if (material)
-        material.onBeforeCompile = (shader) => {
-          shader.fragmentShader = shader.fragmentShader.replace(
-            '#include <colorspace_fragment>',
-            'gl_FragColor.rgb=pow(max(gl_FragColor.rgb,vec3(0.)),vec3(.61));',
-          )
-        }
-    }
+    person = createActor('ally', p.variant, true)
+    visitor = createActor('bride', 0, true)
   }
   function clear() {
     u.tapeOn.value = 0
@@ -105,9 +93,11 @@ export function cameraTape(renderer, u, software) {
     lens.updateProjectionMatrix()
     person.root.position.set(p.x, 0, p.z)
     person.root.rotation.y = p.yaw
+    person.detail(dist(p, cameraSite), screen.height)
     person.update(dt, { time: s.time, speed: p.speed, pitch: p.pitch, torch: p.torch })
     visitor.root.position.set(ghost.x, 0, ghost.z)
     visitor.root.rotation.y = bearing(ghost, cameraSite)
+    visitor.detail(dist(ghost, cameraSite), screen.height)
     visitor.update(dt, { time: s.time, speed: 0, attack: 0.1 })
     visitor.root.visible =
       force || s.notes.includes('home') || s.notes.includes('home-omen') || s.time - p.entered > 3.6

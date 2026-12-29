@@ -112,7 +112,7 @@ SOFTWARE.
 
 《第零层》普通话配音
 
-林晚与陈师傅的对白使用本地语音合成。两种音色分别由多个普通话预设混合而成。
+林晚、陈师傅与病房中人的对白使用本地语音合成。三种音色分别由多个普通话预设混合而成。
 对白经手工标音、节奏及语调调整。电话杂音、录音带失真及回声为本作制作。
 
 Mandarin dialogue in 第零层
@@ -120,6 +120,7 @@ Mandarin dialogue in 第零层
 Original game dialogue, synthesized offline with Kokoro v1.1-zh.
 Lin Wan (call, line, tape, here) uses a custom blend of zf_007, zf_018 and zf_026.
 Chen (reply) uses a custom blend of zm_010, zm_011 and zm_012.
+The patient (flower) uses a custom blend of zf_018, zf_001 and zf_007.
 The voices use hand-specified phonetics, adjusted timing and intonation, and
 original sound processing. Only the rendered MP3s are included in the game.
 

@@ -8,7 +8,8 @@ import fs from './room.frag?raw'
 const maps = import.meta.glob('../maps/ao/*.webp', { eager: true, import: 'default' })
 function labelMap(labels) {
   // Individual cells let even densely furnished rooms render in a few draw calls.
-  return paper(2048, 2048, (c) => {
+  // Keep the original resolution of each label, but drop empty atlas rows.
+  return paper(2048, Math.max(1, Math.ceil(labels.length / 8)) * 256, (c) => {
     for (const [i, { text, fg, bg, aspect }] of labels.entries()) {
       c.save()
       c.translate((i % 8) * 256, Math.floor(i / 8) * 256)
@@ -132,7 +133,7 @@ const fillColors = {
   zero: [0.115, 0.153, 0.169],
   archive: [0.147, 0.136, 0.129],
 }
-export function interior(id, { layout, furnish }, shared, prepared) {
+export function interior(id, { layout, furnish }, shared, prepared, programs) {
   const scene = new T.Scene()
   const { geometry, labels, contacts, flames, joints } = prepared ?? buildRoom(id, furnish)
   const mapURL = maps['../maps/ao/' + id + '.webp']
@@ -143,6 +144,7 @@ export function interior(id, { layout, furnish }, shared, prepared) {
       })
     : null
   if (baked) {
+    baked.format = T.RedFormat
     baked.minFilter = T.LinearFilter
     baked.generateMipmaps = false
   }
@@ -156,6 +158,7 @@ export function interior(id, { layout, furnish }, shared, prepared) {
   }
   const stickers = labelMap(labels)
   const shade = contactMap(id, layout, contacts)
+  shade.format = T.RedFormat
   const uniforms = {
     ...shared,
     wickTime: { value: 0 },
@@ -168,6 +171,7 @@ export function interior(id, { layout, furnish }, shared, prepared) {
     lamps: { value: lamps },
     lampRGB: { value: lampRGB },
     posters: { value: stickers },
+    labelRows: { value: stickers.image.height / 256 },
     shade: { value: shade },
     bounds: { value: new T.Vector4(...layout.bounds) },
   }
@@ -175,16 +179,28 @@ export function interior(id, { layout, furnish }, shared, prepared) {
   const meshes = []
   for (const [name, g] of Object.entries(geometry)) {
     function mat(quick) {
+      // Only one interior is resident. Rebind the per-room uniforms in
+      // place so the renderer can keep the programs for the next door.
+      const key = name + (quick ? '-lite' : '')
+      const existing = programs?.get(key)
+      if (existing) {
+        Object.assign(existing.uniforms, uniforms)
+        return existing
+      }
       const defines = { INDOOR: 1 }
       if (quick) defines.QUICK = 1
+      if (quick && name !== 'floor') defines.VERTEX_LAMPS = 1
       if (name === 'floor') defines.PLANE = 1
-      return new T.ShaderMaterial({
+      if (name === 'cloth') defines.CLOTH = 1
+      const material = new T.ShaderMaterial({
         vertexShader: vs,
         fragmentShader: withTeamLights(fs),
         defines,
         uniforms,
         side: name === 'cloth' ? T.DoubleSide : T.FrontSide,
       })
+      programs?.set(key, material)
+      return material
     }
     const full = mat(false),
       lite = mat(true)
@@ -205,8 +221,10 @@ export function interior(id, { layout, furnish }, shared, prepared) {
     dispose() {
       for (const { mesh, full, lite } of meshes) {
         mesh.geometry.dispose()
-        full.dispose()
-        lite.dispose()
+        if (!programs) {
+          full.dispose()
+          lite.dispose()
+        }
       }
       baked?.dispose()
       disposeCandles?.()

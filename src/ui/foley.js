@@ -1,4 +1,4 @@
-import { clear, dist, clamp } from '../game/world.js'
+import { clear, dist, clamp, layouts, asPoint } from '../game/world.js'
 
 export function pan(p, source) {
   const distance = dist(p, source)
@@ -9,10 +9,62 @@ export function pan(p, source) {
   )
 }
 
+// Prefer the same anchors as the interaction prompts. The remaining sources
+// are unmarked props from the room models.
+const anchors = {
+  hall: { visitor: { x: 0, z: -17 }, surge: 'lift', procession: { x: -5.4, z: -6.4 } },
+  home: { television: 'omen', tick: 'puzzle', visitor: 'exit' },
+  office: { ring: 'omen', radio: { x: -3.22, z: 0.94 }, television: { x: -0.34, z: -3.52 }, switch: 'puzzle' },
+  ward: { curtain: 'omen', drip: { x: -2.36, z: 1.13 } },
+  wedding: { curtain: 'omen', hush: 'puzzle' },
+  laundry: { valve: { x: -4.46, z: -1.21 }, drip: { x: 4.26, z: -0.02 } },
+  archive: { radio: 'puzzle', paper: 'clue' },
+  zero: { radio: 'puzzle', siren: 'puzzle', drip: 'valveB', surge: 'valveA' },
+}
+function origin(p, name) {
+  const anchor = anchors[p.room]?.[name]
+  if (anchor) return typeof anchor === 'string' ? asPoint(layouts[p.room].spots[anchor]) : anchor
+  if (name === 'step') {
+    // One impossible wet heel just behind the listener.
+    return {
+      x: p.x + Math.sin(p.yaw) - 0.4 * Math.cos(p.yaw),
+      z: p.z + Math.cos(p.yaw) + 0.4 * Math.sin(p.yaw),
+      type: 'drowned',
+    }
+  }
+  if (name === 'knock' || name === 'veil') {
+    if (p.room !== 'hall') return asPoint(layouts[p.room].spots.exit)
+    const door = clamp(Math.round((p.z + 3.1) / 4) + 404, 401, 406)
+    return asPoint(layouts.hall.spots[door])
+  }
+}
+
+// Retain the world position of sustained sounds as the listener turns.
+// High frequencies are lost first behind the listener or through partitions.
+export function spatialCue(sound, name, p, source, level = 1) {
+  source ??= origin(p, name)
+  if (!source) return sound.cue(name, name === 'lunge' ? 0 : -0.37, level)
+  if (source.room && source.room !== p.room) return
+  const range = name === 'step' || name === 'curtain' ? 5 : 8
+  function locate(listener) {
+    const d = dist(listener, source)
+    const blocked = !clear(listener.room, listener, source)
+    const rear =
+      ((source.x - listener.x) * Math.sin(listener.yaw) + (source.z - listener.z) * Math.cos(listener.yaw)) /
+      Math.max(0.28, d)
+    const gain = ((blocked ? 0.5 : 1) * (listener.hidden ? 0.53 : 1)) / (1 + (d / range) ** 2)
+    const cutoff = (blocked || listener.hidden ? 1080 : 8600) / (1 + d * 0.075 + Math.max(0, rear) * 1.75)
+    return { pan: pan(listener, source), amount: level * gain * (name === 'shot' ? 0.63 : 1), cutoff }
+  }
+  const point = locate(p)
+  sound.cue(name, point.pan, point.amount, { source, room: p.room, cutoff: point.cutoff, locate })
+}
+
 // Drive sounds by distance actually traversed. This also works at the lower
 // update rate of remote players, without separate timers for each character.
 export function movementSounds(sound) {
   const tracks = new Map()
+  const keys = new Set()
   let room,
     seed,
     previous = 0
@@ -23,7 +75,7 @@ export function movementSounds(sound) {
       seed = s.seed
     }
     previous = s.time
-    const keys = new Set()
+    keys.clear()
     function listen(a, ally) {
       if (a.room !== room || a.dead || a.down || a.hidden || a.offline || a.born > s.time || p === a) return
       const d = dist(p, a)
@@ -44,9 +96,7 @@ export function movementSounds(sound) {
       last.walk += dx
       if (last.walk < stride) return
       last.walk %= stride
-      const level =
-        ((clear(room, a, p) ? 1 : 0.36) * (p.hidden ? 0.51 : 1) * (ally ? 0.31 : 0.86)) / (1 + 0.051 * d * d)
-      sound.cue(veil ? 'curtain' : 'step', pan(p, a), level)
+      spatialCue(sound, veil ? 'curtain' : 'step', p, a, ally ? 0.31 : 0.86)
     }
     for (const a of s.enemies) listen(a, false)
     if (s.team) for (const a of Object.values(s.players)) listen(a, true)

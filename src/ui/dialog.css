@@ -514,89 +514,6 @@
 .journal .choices {
   flex: none;
 }
-.map-spread {
-  margin-top: 18px;
-  display: grid;
-  grid-template-columns: 1.03fr 1fr;
-  gap: clamp(14px, 3vw, 38px);
-}
-.sketch {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-color: #0a1415aa;
-  background-image:
-    linear-gradient(#b1996e0d 1px, transparent 1px), linear-gradient(90deg, #b1996e0d 1px, transparent 1px);
-  background-size: 16px 16px;
-  padding: 7px 5px 26px;
-  color: #ecdec4;
-  border: 1px solid #ae916d27;
-}
-.sketch svg {
-  width: 100%;
-  height: min(36vh, 350px);
-  display: block;
-  overflow: visible;
-}
-.sketch rect {
-  fill: #a6b4a40b;
-  stroke: #eee0bf84;
-}
-.sketch .object {
-  fill: #96968142;
-  stroke: #8f987e66;
-}
-.sketch .me {
-  fill: #f4e4c1;
-  stroke: #090f11;
-}
-.sketch .target {
-  fill: #da4731;
-  stroke: #ffa371;
-}
-.sketch .mate {
-  fill: #77ada9;
-}
-.sketch circle.sos,
-.sketch circle.rally {
-  fill: none;
-  stroke-width: 0.094;
-  stroke: #87ffc7;
-}
-.sketch circle.sos {
-  stroke: #ff7059;
-}
-.sketch .find {
-  fill: #dbceae99;
-}
-.sketch .locker {
-  fill: #6fbc9b;
-}
-.sketch .current {
-  fill: #f9d69e;
-}
-.sketch .flat.current {
-  fill: #ab3a212d;
-  stroke: #ddb57a;
-}
-.sketch text {
-  fill: #e5dcc8;
-  stroke: none;
-  font-family: var(--sans);
-}
-.sketch .exit-text {
-  text-anchor: middle;
-  fill: #bbccb3;
-}
-.sketch .closed {
-  fill: #958f7e;
-}
-.map-index h3 {
-  font: 600 clamp(15px, 1.17vw, 19px)/1.65 var(--serif);
-  color: var(--gold);
-  margin: 0 0 12px;
-}
 .row {
   font-size: 14px;
   line-height: 1.5;
@@ -613,38 +530,6 @@
 .row.here,
 .row.here small {
   color: #f39b70;
-}
-.mapkey {
-  position: absolute;
-  bottom: 5px;
-  font: 12px var(--sans);
-  color: #bfb9a6;
-  display: flex;
-  align-items: center;
-}
-.mapkey i {
-  width: 6px;
-  height: 6px;
-  border-radius: 100%;
-  display: block;
-  background: #f4e4c1;
-  margin: 0 6px 0 14px;
-}
-.mapkey i:nth-child(2) {
-  background: #da4731;
-}
-.mapkey i:nth-child(3) {
-  background: #6fbc9b;
-}
-.mapkey i.red-ring,
-.mapkey i.green-ring {
-  width: 9px;
-  height: 9px;
-  background: none;
-  border: 1px solid #87ffc7;
-}
-.mapkey i.red-ring {
-  border-color: #ff7059;
 }
 .note-index,
 .bag {
@@ -959,8 +844,7 @@
   .alliance,
   .stats,
   .note-index,
-  .bag,
-  .map-spread {
+  .bag {
     margin-top: 12px;
   }
   .section-label {
@@ -1010,10 +894,6 @@
   .row b,
   .row small {
     font-size: 12px;
-  }
-  .map-index h3 {
-    margin-bottom: 8px;
-    font-size: 14px;
   }
   .evidence {
     padding: 20px 33px;
@@ -1118,16 +998,9 @@
   .pref-line .choices button {
     padding-inline: 7px;
   }
-  .sketch svg {
-    height: 27vh;
-  }
-  .map-spread,
   .note-index,
   .bag {
     grid-template-columns: 1fr;
-  }
-  .map-index h3 {
-    font-size: 14px;
   }
   .row {
     padding-block: 7px;
@@ -1305,20 +1178,9 @@
     border-width: 0 0 1px 0;
     min-height: 43px;
   }
-  .map-spread,
   .note-index,
   .bag {
     margin-top: 0;
-  }
-  .map-index .row {
-    padding-block: 4px;
-  }
-  .map-index h3 {
-    font-size: 13px;
-    margin-bottom: 4px;
-  }
-  .sketch svg {
-    height: min(45dvh, 215px);
   }
   .bag > div {
     padding: 8px 0;
@@ -1541,5 +1403,65 @@
   }
   .lobby .roomcode b {
     letter-spacing: 0.12em;
+  }
+}
+
+#reconnect {
+  margin: auto;
+  width: min(380px, 90vw);
+  padding: clamp(22px, 6vh, 35px);
+  background: linear-gradient(134deg, #232624, #0f1514);
+  color: var(--paper);
+  text-align: center;
+  box-shadow: 0 15px 54px #0009;
+  border: 1px solid #bdaa8066;
+}
+#reconnect::backdrop {
+  background: rgba(3, 7, 8, 0.73);
+}
+#reconnect small {
+  color: var(--gold);
+  letter-spacing: 0.12em;
+}
+#retry-code {
+  margin-left: 12px;
+  font-family: var(--mono);
+}
+#retry-title {
+  font: 600 clamp(20px, 4.2vw, 24px)/1.38 var(--serif);
+  letter-spacing: 0.06em;
+  margin: 14px 0 6px;
+}
+#retry-info {
+  font: 14px/1.45 var(--sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+#reconnect div {
+  display: flex;
+  justify-content: center;
+  margin-top: 22px;
+  gap: 12px;
+}
+
+@media (max-height: 350px) and (orientation: landscape) {
+  .dialog.settings {
+    padding-block: 12px;
+  }
+  .settings .paperhead {
+    margin-bottom: 5px;
+  }
+  .settings .foot {
+    margin-top: 7px;
+  }
+  .settings .toggle-set {
+    gap: 0;
+  }
+  .settings .toggle {
+    min-height: 26px;
+    padding-block: 3px;
+  }
+  .settings .area {
+    row-gap: 4px;
   }
 }

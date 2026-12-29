@@ -70,7 +70,7 @@ function actuators(geometry, joints) {
     joint.on = on
     const { group, start, count } = joint.ranges[0]
     const { tint, info } = geometry[group].attributes
-    joint.rest ??= tint.array.slice(start * 3, start * 3 + 3)
+    joint.rest ??= [tint.getX(start), tint.getY(start), tint.getZ(start)]
     const rgb = on ? green : off || joint.rest
     const kind = finishIndex.get(off && !on ? 'polish' : 'light')
     for (let i = start; i < start + count; i++) {

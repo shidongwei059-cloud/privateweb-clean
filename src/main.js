@@ -12,7 +12,8 @@ import { mountPuzzle } from './ui/puzzle.js'
 import * as pages from './ui/views.js'
 import { createHUD } from './ui/hud.js'
 import { voiceover } from './ui/voice.js'
-import { movementSounds, pan } from './ui/foley.js'
+import { movementSounds, spatialCue } from './ui/foley.js'
+import { reconnectDialog } from './ui/reconnect.js'
 import wall from './maps/wall.webp'
 import fabric from './maps/fabric.webp'
 import relics from './maps/relics.webp'
@@ -25,7 +26,7 @@ const root = $('game'),
 for (const [id, url] of Object.entries({ wall, fabric, relics })) {
   screen.style.setProperty('--paper-' + id, 'url("' + url + '")')
 }
-const audio = createAudio(),
+const audio = createAudio(spatialCue),
   prefs = preferences(),
   voice = voiceover(prefs, audio.context)
 const footsteps = movementSounds(audio)
@@ -55,11 +56,13 @@ let began = false,
 const history = []
 const page = () => history.at(-1)?.name
 const player = () => game?.players[myId]
-const playing = () => game?.status === 'playing' && page() === 'play'
+const recovery = reconnectDialog(quit)
+const playing = () => game?.status === 'playing' && page() === 'play' && !recovery.open
 const settingsChanged = () => {
   audio.volume(prefs.volume)
   audio.mute(prefs.muted || document.hidden)
   voice.sync()
+  root.classList.toggle('swap-stick', isTouch && prefs.swapStick)
   root.classList.toggle('reduced', !prefs.motion)
   root.classList.toggle('no-flash', !prefs.flashes)
   scene?.refresh()
@@ -91,6 +94,9 @@ const input = controls({
   playing,
   command,
   sync,
+  changed() {
+    if (client && playing() && player()) client.sendInput(input.input(0, player()))
+  },
   assist: () => {
     if (playing()) hud.tip('按住拖动环顾 · 方向键转头 · 空格发射', 4200)
   },
@@ -116,8 +122,10 @@ function render() {
   screen.hidden = play
   $('hud').hidden = !play
   screen.className = 'panel-' + name
+  if (!game) scene.prepareParty(name === 'lobby' || name === 'invite' ? info : null)
   if (play || name === 'menu') scene?.refresh()
   if (!play) {
+    root.classList.remove('startled')
     if (began)
       audio.environment({
         room: player()?.room || 'hall',
@@ -174,7 +182,7 @@ function render() {
       html = pages.confirmLeave(game)
       break
     case 'controls':
-      html = pages.controls(isTouch)
+      html = pages.controls(isTouch, prefs.swapStick)
       break
     case 'records':
       html = pages.records()
@@ -189,10 +197,10 @@ function render() {
       html = pages.credits()
       break
     case 'options':
-      html = pages.settingsView(prefs)
+      html = pages.settingsView(prefs, isTouch)
       break
     case 'journal':
-      html = pages.journal(game, player(), arg || 'map')
+      html = pages.journal(game, player(), arg || 'map', prefs.guide)
       break
     case 'read':
       html = pages.reading(game, arg, game.videoFrame || scene.still)
@@ -257,19 +265,21 @@ function quit() {
 }
 function resetAim() {
   const p = player()
+  if (p.room === 'ward' && prefs.frights) voice.prepare('flower')
   input.view(p)
   interactions = available(game, p)
   aimed = targeting(game, p, interactions)
   precision = 0
 }
 function start(s, id = '1') {
+  scene.resetFrights()
   game = s
   myId = id
   seq = game.seq
   lastSave = s.time
   resetAim()
   single('play')
-  hud.init(game, player())
+  hud.init(game, player(), prefs.swapStick)
   hud.feedback('door')
   if (s.team && !isTouch && !input.locked()) hud.tip('点击画面锁定视角　G 集合　J 地图')
   if (!s.team && s.time === 0) safeSave()
@@ -301,6 +311,7 @@ function screenChanged() {
 
 function react() {
   const p = player()
+  const playHere = (name, source) => spatialCue(audio, name, p, source)
   for (const e of game.events) {
     if (e.seq <= seq) continue
     seq = e.seq
@@ -312,6 +323,7 @@ function react() {
     switch (e.type) {
       case 'door':
         if (mine) {
+          if (e.from === 'ward') voice.stop()
           resetAim()
           hud.feedback('door')
           scene.load(p.room)
@@ -321,6 +333,7 @@ function react() {
         break
       case 'read':
         if (mine) {
+          if (e.key === 'home' && e.first) scene.photo()
           // A newly found seal replaces the completed mechanism in the back stack.
           if (page() === 'puzzle' && game.flags[p.room]) history.pop()
           if (e.key === 'home-omen') {
@@ -370,8 +383,10 @@ function react() {
         }
         break
       case 'shot':
-        if (here)
-          audio.cue('shot', mine ? -0.17 : game.players[e.id] ? pan(p, game.players[e.id]) : 0, mine ? 1 : 0.63)
+        if (here) {
+          if (mine) audio.cue('shot', -0.17)
+          else playHere('shot', game.players[e.id])
+        }
         if (mine) {
           hud.feedback('shot')
           if (e.target) {
@@ -380,13 +395,26 @@ function react() {
           }
         }
         break
+      case 'charge':
+        if (here) {
+          playHere(
+            'breath',
+            game.enemies.find((a) => a.id === e.who),
+          )
+          if (mine) msg('湿脚步突然停了')
+        }
+        break
       case 'lunge':
-        if (here) audio.cue('lunge')
+        if (here)
+          playHere(
+            'lunge',
+            game.enemies.find((a) => a.room === p.room && a.strike && a.prey === e.id),
+          )
         break
       case 'repel':
         if (here) {
           audio.cue('repel')
-          msg('红衣退进了暗处')
+          msg('手电光驱散了红衣')
         }
         break
       case 'down':
@@ -411,7 +439,7 @@ function react() {
         if (here) {
           const ghost = game.enemies.find((m) => m.id === e.who)
           const angle = ghost ? wrap(bearing(p, ghost) - p.yaw) : 0
-          audio.cue(e.key === 'bride' ? 'bride' : 'monster', -Math.sin(angle))
+          playHere(e.key === 'bride' ? 'bride' : 'monster', ghost)
           msg(
             e.key === 'bride'
               ? '布料摩擦声越来越近'
@@ -430,7 +458,8 @@ function react() {
             hush: '有人在叫你的名字',
             knock: '墙里响了三声',
             step: '另一双鞋，走在你后面',
-            visitor: '灯灭了一瞬，人影不见了',
+            visitor: '电梯前，传来两声湿脚步',
+            procession: '天井里，五盏红灯正穿过雨幕',
             surge: '电线发出噼啪声',
             lights: '灯管忽然暗了下来',
             radio: '喇叭里传来嘶声',
@@ -443,7 +472,7 @@ function react() {
             veil: '门缝里挤进了一角红布',
             ring: '值班室的电话响了',
           }[e.key]
-          audio.cue(e.key.endsWith('-omen') ? 'omen' : e.key, e.key === 'knock' ? 0.81 : -0.37)
+          playHere(e.key.endsWith('-omen') ? 'omen' : e.key)
           if (text) msg(text)
         }
     }
@@ -480,7 +509,20 @@ function connect(join) {
   const name = form.name || '调查员' + String(Math.floor(Math.random() * 90) + 10)
   client?.leave()
   client = connectGame({
-    onMessage: notify,
+    onMessage(text) {
+      if (!recovery.open) notify(text)
+    },
+    onRetry(deadline) {
+      recovery.update(deadline, form.code, game?.status === 'playing')
+      if (deadline) {
+        input.stop()
+        voice.stop()
+        notify('')
+      } else {
+        previous = lastPhysics = performance.now()
+        scene.refresh()
+      }
+    },
     onClose(text) {
       client = null
       game = null
@@ -513,6 +555,7 @@ function connect(join) {
         if (lastRoom !== player().room) resetAim()
       }
       react()
+      if (page() === 'journal') pages.refreshMap?.(screen, game, player(), prefs.guide)
     },
   })
   open('connecting')
@@ -537,7 +580,7 @@ function changePrefs() {
   if (!playing()) render()
 }
 function command(cmd, value) {
-  if (!scene) return
+  if (!scene || recovery.open) return
   sound()
   if (cmd === 'full') return fullScreen()
   if (cmd === 'sound') {
@@ -810,6 +853,11 @@ function animate(ms) {
   const frozen = !play && page() !== 'menu' && (!game?.team || game.status !== 'playing')
   const out = scene.frame(game, p, dt, interactions, play, !game, frozen)
   if (out && play) {
+    if (out.whisper) {
+      voice.perform('flower')
+      if (prefs.caption) hud.caption('耳边的低语　「好看吗？」', 1740)
+    }
+    root.classList.toggle('startled', out.fear > 0.52)
     danger = hud.draw(game, p, interactions, aimed, scene.project, prefs)
     $('hands').style.transform = 'translate3d(' + -out.sway * 9 + 'px,' + out.bob * 5 + 'px,0)'
     if (began) {
@@ -820,6 +868,7 @@ function animate(ms) {
         health: p.hp,
         hidden: p.hidden,
         running: p.speed > 2.5,
+        listener: p,
         paused: false,
       })
       footsteps(game, p)

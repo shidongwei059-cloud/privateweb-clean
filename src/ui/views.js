@@ -1,5 +1,5 @@
 import { esc, icon, glyph, btn } from './icons.js'
-import { titles, chapters, layouts, locationName, doorNumber } from '../game/world.js'
+import { chapters, locationName, doorNumber } from '../game/world.js'
 import {
   note,
   noteOrder,
@@ -10,13 +10,12 @@ import {
   endings,
   modes,
   difficulties,
-  unlocked,
   hasTrue,
 } from '../game/story.js'
 import { rules } from '../game/engine.js'
 import { saved, recollections } from '../game/save.js'
-import { available } from '../game/actions.js'
-import { signalRoute } from '../game/signals.js'
+import { floorMap } from './floor-map.js'
+export { refreshMap } from './floor-map.js'
 import { renderSVG } from 'uqr'
 import licenses from '../../THIRD_PARTY_NOTICES.txt?raw'
 
@@ -281,7 +280,7 @@ export function confirmLeave(s) {
     btn('back', '取消') + btn('quit', '确认离开', 'primary'),
   )
 }
-export function settingsView(prefs) {
+export function settingsView(prefs, touch) {
   const slider = (id, label, min, max, step, percent) =>
     '<label class="slider"><span>' +
     label +
@@ -308,6 +307,8 @@ export function settingsView(prefs) {
     caption: '环境字幕',
     motion: '镜头晃动',
     flashes: '闪电与频闪',
+    frights: '近身惊吓',
+    ...(touch ? { swapStick: '摇杆移至右侧' } : {}),
   })
     .map(
       ([k, name]) =>
@@ -333,10 +334,10 @@ export function settingsView(prefs) {
     'settings',
   )
 }
-export function controls(touch) {
+export function controls(touch, swapStick) {
   const rows = [
-    ['移动 / 疾走', 'W A S D · 按住 Shift', '左摇杆 · 推到边缘疾走'],
-    ['环顾', '鼠标或方向键', '滑动画面右侧'],
+    ['移动 / 疾走', 'W A S D · 按住 Shift', (swapStick ? '右' : '左') + '下拖动 · 推到边缘疾走'],
+    ['环顾', '鼠标或方向键', swapStick ? '滑动画面左侧' : '滑动画面右侧'],
     ['调查 / 开门 / 救援', 'E 或鼠标右键', '点手掌或交互提示'],
     ['手电筒', 'F', '点手电图标'],
     ['信号枪', '鼠标左键或空格', '点准星按钮'],
@@ -563,150 +564,11 @@ export function finished(s, info, memory) {
   )
 }
 
-function sketch(s, p) {
-  const {
-    bounds: [a, b, c, d],
-    blocks,
-    spots,
-  } = layouts[p.room]
-  const hall = p.room === 'hall'
-  const px = (v) => Number(v).toFixed(2)
-  const units = hall ? 22 : Math.max(c - a, d - b)
-  const w = units / 56
-  let nodes = ''
-  const rect = (x, z, ww, hh, tag) =>
-    '<rect class="' +
-    tag +
-    '" x="' +
-    px(x) +
-    '" y="' +
-    px(z) +
-    '" width="' +
-    px(ww) +
-    '" height="' +
-    px(hh) +
-    '"/>'
-  const dot = (x, z, r, tag) =>
-    '<circle class="' + tag + '" cx="' + px(x) + '" cy="' + px(z) + '" r="' + px(r) + '"/>'
-  const label = (x, z, text, tag = '') =>
-    '<text class="' + tag + '" x="' + px(x) + '" y="' + px(z) + '">' + esc(text) + '</text>'
-  const step = objective(s, p)
-  const goal = spots[step.spot]
-  nodes += rect(a, b, c - a, d - b, 'walk')
-  if (!hall) {
-    for (const [x, z, n, m] of blocks) nodes += rect(x - n / 2, z - m / 2, n, m, 'object')
-    for (const item of available(s, p)) {
-      if (item.key === step.spot) continue
-      if (item.item || item.key === 'hide')
-        nodes += dot(item.x, item.z, w * 0.55, item.key === 'hide' ? 'locker' : 'find')
-    }
-    nodes += label(
-      spots.exit[0],
-      Math.min(d - 0.15, spots.exit[2] - 0.18),
-      p.room === 'zero' ? '电梯' : '出口',
-      'exit-text',
-    )
-  } else {
-    nodes += label(-4.3, b + 0.47, '电梯', 'roomtext')
-    for (const [number, r] of Object.entries(s.doors)) {
-      const z = spots[number][2],
-        active = step.spot === number
-      const tag = 'roomtext ' + (active ? 'current ' : !unlocked(s, r) ? 'closed ' : '')
-      nodes += rect(1.18, z - 1.61, 10.65, 3.22, 'flat ' + (active ? 'current' : ''))
-      nodes += label(1.82, z + 0.39, number + ' ' + titles[r], tag)
-    }
-  }
-  for (const a of Object.values(s.players)) {
-    if (a.id === p.id || a.room !== p.room || a.offline) continue
-    nodes += dot(a.x, a.z, w * 0.82, a.down ? 'target' : 'mate')
-  }
-  if (goal) nodes += dot(goal[0], goal[2], w * 0.96, 'target')
-  const signal = signalRoute(s, p)
-  if (signal) nodes += dot(signal.x, signal.z, w * 1.7, signal.help ? 'sos' : 'rally')
-  const bounds = hall ? '-5 -20 18 28' : [a - 0.36, b - 0.36, c - a + 0.72, d - b + 0.72].join(' ')
-  nodes +=
-    '<path transform="translate(' +
-    px(p.x) +
-    ' ' +
-    px(p.z) +
-    ') rotate(' +
-    px((-p.yaw * 180) / Math.PI) +
-    ') scale(' +
-    w +
-    ')" d="M0 -1.9 1.2 1.3 0 .8 -1.2 1.3Z" class="me"/>'
-  return (
-    '<div class="sketch"><svg aria-label="当前区域平面图" viewBox="' +
-    bounds +
-    '" style="font-size:' +
-    w * 2.7 +
-    'px;stroke-width:' +
-    w * 0.16 +
-    '">' +
-    nodes +
-    '</svg><div class="mapkey"><i></i>自己<i></i>目标' +
-    (!hall ? '<i></i>藏身处' : '') +
-    (signal
-      ? '<i class="' + (signal.help ? 'red-ring' : 'green-ring') + '"></i>' + (signal.help ? '救援' : '集合')
-      : '') +
-    '</div></div>'
-  )
-}
-export function journal(s, p, tab) {
+export function journal(s, p, tab, guide = true) {
   let page = ''
   const tabs = { map: '地图', evidence: '线索', kit: '携带物' }
   if (tab === 'map') {
-    const goal = objective(s, p)
-    const rooms = Object.entries(s.doors)
-      .map(([n, r]) => {
-        const found =
-          s.mode === 'story'
-            ? r === 'home'
-              ? s.flags.fuse
-              : s.flags[r]
-            : s.case.challengeRooms.includes(r) && !Object.values(s.loot[r]).includes('tape')
-        return (
-          '<div class="row ' +
-          (r === p.room ? 'here' : '') +
-          '"><b>' +
-          n +
-          '</b><span>' +
-          titles[r] +
-          '</span><small>' +
-          (found
-            ? '已完成'
-            : r === p.room
-              ? '所在位置'
-              : !unlocked(s, r)
-                ? '未解锁'
-                : s.mode === 'challenge' && s.case.challengeRooms.includes(r)
-                  ? '待回收'
-                  : s.seen[r]
-                    ? '已进入'
-                    : '未调查') +
-          '</small></div>'
-        )
-      })
-      .join('')
-    const mates = Object.values(s.players)
-      .filter((a) => a.id !== p.id)
-      .map(
-        (a) =>
-          '<div class="row"><span>' +
-          esc(a.name) +
-          '</span><small>' +
-          (a.offline ? '离线' : (a.down ? '待救援 · ' : '') + locationName(s, a.room)) +
-          '</small></div>',
-      )
-      .join('')
-    page =
-      '<div class="map-spread">' +
-      sketch(s, p) +
-      '<div class="map-index"><h3>' +
-      esc(goal.label) +
-      '</h3>' +
-      rooms +
-      mates +
-      '</div></div>'
+    page = floorMap(s, p, guide)
   } else if (tab === 'evidence') {
     const notes = noteOrder.filter((k) => s.notes.includes(k))
     page =

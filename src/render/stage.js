@@ -2,7 +2,10 @@ import * as T from 'three'
 import { build } from '../scene.js'
 import { materials } from '../materials.js'
 import { weather } from '../storm.js'
-import { createActor } from '../actors.js'
+import { cast } from './cast.js'
+import { frights } from './frights.js'
+import { warmFaces, warmWard } from '../actors/material.js'
+import { hasSkin, skinId } from '../actors/model.js'
 import { interior } from './interior.js'
 import { upcoming, suggestedRoom } from './upcoming.js'
 import { mist } from './atmosphere.js'
@@ -10,7 +13,10 @@ import { collectibles } from './objects.js'
 import { combatEffects } from './effects.js'
 import { cameraTape } from './monitor.js'
 import { wetSteps } from './haunting.js'
-import { rooms, layouts, clamp, dist, wrap } from '../game/world.js'
+import { procession } from './procession.js'
+import { mirrorUpdates } from './reflections.js'
+import { silhouettes } from './shadows.js'
+import { rooms, layouts, clamp, dist } from '../game/world.js'
 
 const lookDir = new T.Vector3()
 const point = new T.Vector3()
@@ -45,85 +51,6 @@ function teamTorch(a, u) {
   beam.set(dx, dy, dz, range)
 }
 
-// Mesh lights affect dynamic actors and pickups. The architecture uses its own
-// world-space illumination, including the same animated handheld beam.
-function cast() {
-  const root = new T.Group()
-  const diffuse = new T.AmbientLight(0xbcd5ee, 0.62)
-  const rim = new T.DirectionalLight(0xc7edff, 1.71)
-  const beam = new T.SpotLight(0xffe1ad, 8, 17, 0.58, 0.74, 1.06)
-  const heat = new T.PointLight(0xff6c29, 0, 9, 1.1)
-  root.add(diffuse, rim, rim.target, beam, beam.target, heat)
-  const actors = new Map()
-  function frame(scene, s, me, dt, u, low) {
-    if (root.parent !== scene) scene.add(root)
-    const pos = u.eye.value
-    const warm = me.room === 'wedding' || me.room === 'home'
-    diffuse.color.set(warm ? 0xffcbaf : 0xbcd5ee)
-    diffuse.intensity = (warm ? 0.66 : 0.52) * u.fadeDark.value
-    rim.position.copy(pos).add(point.set(-1, 1.95, -1))
-    rim.target.position.copy(pos)
-    rim.intensity = 0.4 + u.bulb.value * 1.41
-    beam.position.copy(pos)
-    beam.target.position.copy(pos).add(u.torchDir.value)
-    beam.intensity = 7.4 * u.lightOn.value
-    heat.position.copy(pos)
-    heat.intensity = u.flareLight.value * 14
-    const present = new Set()
-    const t = s.time
-    function show(a, ally) {
-      const key = ally ? 'p' + a.id + '-' + a.variant : a.type + a.id
-      if (a.room !== me.room || a.hidden || a.offline || (!ally && a.born > t)) return
-      if (!ally && a.dead && t - a.dead > 1.47) return
-      present.add(key)
-      let actor = actors.get(key)
-      if (!actor) {
-        actor = createActor(ally ? 'ally' : a.type, a.variant ?? 0)
-        root.add(actor.root)
-        actors.set(key, actor)
-        actor.root.position.set(a.x, 0, a.z)
-        actor.root.rotation.y = a.yaw
-      }
-      const dying = a.dead ? clamp((t - a.dead) / 1.03, 0, 1) : 0
-      const hit = ally ? a.lastHit : a.hit
-      const speed = smooth(dt * 16)
-      const pos = actor.root.position
-      if (dist(pos, a) > 1.7) pos.set(a.x, 0, a.z)
-      pos.x = mix(pos.x, a.x, speed)
-      pos.z = mix(pos.z, a.z, speed)
-      pos.y = 0
-      if (a.dead) {
-        pos.y = a.type === 'bride' ? -2.72 * dying ** 2 : -0.89 * clamp((t - a.dead - 0.9) / 0.7, 0, 1) ** 2
-      } else if (!ally) pos.y = -1.84 * (1 - clamp((t - a.born) * 2.1, 0, 1)) ** 3
-      actor.root.rotation.y += wrap(a.yaw - actor.root.rotation.y) * speed
-      actor.root.visible = !ally || dist(me, a) > 0.45
-      actor.update(dt, {
-        time: t,
-        speed: a.speed,
-        attack: a.strike ? clamp((t - a.strike) / 0.64, 0, 1) : 0,
-        hit: clamp(1 - (t - hit) * 2.47, 0, 1),
-        dying,
-        down: !!a.down,
-        torch: !!a.torch,
-        pitch: a.pitch || 0,
-      })
-    }
-    for (const a of Object.values(s.players)) if (a.id !== me.id) show(a, true)
-    for (const e of s.enemies) show(e, false)
-    for (const [key, obj] of actors)
-      if (!present.has(key)) {
-        obj.dispose()
-        actors.delete(key)
-      }
-  }
-  function clear() {
-    root.removeFromParent()
-    for (const actor of actors.values()) actor.dispose()
-    actors.clear()
-  }
-  return { frame, root, clear }
-}
-
 export async function stage(canvas, settings, audio) {
   const renderer = new T.WebGLRenderer({
     canvas,
@@ -133,13 +60,27 @@ export async function stage(canvas, settings, audio) {
   })
   const camera = new T.PerspectiveCamera(64, 1, 0.038, 104)
   const mirrorCam = new T.PerspectiveCamera()
+  const mirror = mirrorUpdates(touch)
   const reflection = new T.WebGLRenderTarget(480, 270)
   const mats = await materials(),
     u = mats.uniforms
   const hall = new T.Scene()
   const { figure, floor } = build(hall, mats)
   const storm = weather(hall, u)
-  const bodies = cast()
+  const fright = frights(audio)
+  const bodies = cast(fright)
+  let peer = -1,
+    photoPending = false
+  // Submit the same skinned shader and light count used during play.
+  // Compilation can overlap the lobby or reading the photograph. No extra
+  // scene is drawn and we never wait for a shader in the animation loop.
+  function prime(actor) {
+    if (!actor) return
+    const texture = actor.body.material.map
+    if (texture.image?.width) renderer.initTexture(texture)
+    renderer.compile(actor.root, camera, bodies.root)
+  }
+  const shadows = silhouettes(renderer, u, touch)
   const fx = combatEffects()
   const drops = collectibles(u.relics.value)
   const surfaces = hall.children.filter((c) => c.material === mats.surface)
@@ -152,12 +93,19 @@ export async function stage(canvas, settings, audio) {
     },
   }
   const gl = renderer.getContext()
-  const ext = gl.getExtension('WEBGL_debug_renderer_info')
-  const software =
-    !!ext && /SwiftShader|llvmpipe|software rasterizer/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
+  // Firefox already exposes software rendering through RENDERER. Only
+  // consult the optional extension on browsers that mask it behind a label.
+  const label = gl.getParameter(gl.RENDERER)
+  const ext = /^(WebKit WebGL|WebGL|Mozilla)$/i.test(label) && gl.getExtension('WEBGL_debug_renderer_info')
+  const software = /SwiftShader|llvmpipe|software rasterizer/i.test(
+    ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : label,
+  )
+  warmFaces()
   const monitor = cameraTape(renderer, u, software)
   const footprints = wetSteps()
+  const pass = procession(hall, u)
   const models = upcoming()
+  const roomPrograms = new Map()
   let ref = hallway,
     roomName = 'hall',
     instance = null
@@ -202,24 +150,27 @@ export async function stage(canvas, settings, audio) {
     camera.fov = baseFov() + fovGain
     camera.updateProjectionMatrix()
     if (!simple) reflection.setSize(Math.ceil(x * 0.36), Math.ceil(y * 0.36))
+    mirror.reset()
     u.viewport.value = y
-    storm.lines.geometry.setDrawRange(0, simple ? 9600 : touch ? 29000 : 45000)
+    storm.quality(simple, touch)
     ref.quality(simple)
   }
   function load(next) {
     if (next === roomName) return
+    if (next === 'ward' && settings.frights) warmWard()
     if (roomName === 'home') monitor.clear()
     if (next === 'hall') ref = hallway
     else {
       if (instance?.id !== next) {
         instance?.mist.dispose()
         instance?.dispose()
-        const room = interior(next, rooms[next], u, models.take(next))
+        const room = interior(next, rooms[next], u, models.take(next), roomPrograms)
         instance = { ...room, id: next, mist: mist(room, next, u) }
       }
       ref = instance
     }
     roomName = next
+    mirror.reset()
     ref.quality(lo)
     changed = true
     priorPos.set(0, 100, 0)
@@ -281,9 +232,6 @@ export async function stage(canvas, settings, audio) {
     u.fadeDark.value = dim && !reduced ? 0.43 : 1
     u.bulb.value = (reduced ? 1 : flicker) * (0.99 + 0.01 * Math.sin(time * 27))
     u.omen.value = age < 1.62 ? 1 : 0
-    const visit = echo?.key === 'visitor' && age < 1.3
-    u.advance.value =
-      visit && !reduced ? Math.min(4.4, Math.max(0, me.z + 15.82)) * T.MathUtils.smoothstep(age, 0.21, 1.07) : 0
     u.wrongDoor.value = echo?.key === 'numbers' && age < 4.5 ? 1 : 0
     const press = roomName === 'ward' && ['curtain', 'ward-omen'].includes(echo?.key)
     u.pressure.value = press && !reduced && age < 2.4 ? Math.sin(Math.PI * Math.sqrt(age / 2.4)) ** 2 : 0
@@ -306,7 +254,7 @@ export async function stage(canvas, settings, audio) {
     }
     u.flareLight.value = muzzle * (reduced ? 0.33 : 1)
     storm.tubes.opacity = u.bulb.value * 0.56
-    figure.visible = menu || !s.flags.evisitor || visit
+    figure.visible = menu || !s.flags.evisitor
   }
   function drawMirror() {
     const pos = camera.position
@@ -328,6 +276,15 @@ export async function stage(canvas, settings, audio) {
   function frame(state, p, dt, options, playing, menu, frozen = false) {
     const next = menu ? 'hall' : p.room
     load(next)
+    if (menu && peer >= 0 && hasSkin(skinId('ally', peer))) {
+      prime(bodies.standby(peer))
+      peer = -1
+    }
+    if (photoPending) {
+      if (!menu && next === 'home') prime(bodies.preparePhoto())
+      photoPending = false
+    }
+    if (state?.team && changed) models.cast(state.players)
     if (next === 'hall' && (menu || playing)) {
       const id = suggestedRoom(state, p, options)
       models.plan(id === instance?.id ? '' : id)
@@ -338,8 +295,12 @@ export async function stage(canvas, settings, audio) {
     accum += dt
     const busy =
       playing &&
-      software &&
-      (state.enemies.some((m) => m.room === next) ||
+      (fright.active ||
+        state.enemies.some((m) => m.room === next) ||
+        (next === 'hall' && state.echo?.key === 'visitor' && state.time - state.echo.start < 1.46) ||
+        (next === 'hall' &&
+          state.flags.eprocession &&
+          state.events.some((e) => e.key === 'procession' && state.time - e.at < 6.55)) ||
         state.time - p.lastFire < 1.32 ||
         (state.team && Object.values(state.players).some((a) => a.room === next && a.speed > 0.01)))
     const resting =
@@ -386,10 +347,11 @@ export async function stage(canvas, settings, audio) {
     accum = 0
     time += dt
     const motion = settings.motion
+    const haunt = fright.track(state, p, dt, playing, settings.frights)
     const moving = playing ? p.speed : 0
     const lastStep = Math.floor(stepPhase / Math.PI)
     stepPhase += (moving * Math.min(0.2, dt) * Math.PI) / (moving > 2.38 ? 0.91 : 0.71)
-    if (playing && lastStep !== Math.floor(stepPhase / Math.PI)) audio.step(moving > 2.38)
+    if (playing && lastStep !== Math.floor(stepPhase / Math.PI)) audio.step(moving > 2.38, p)
     gait = mix(gait, Math.min(1.25, moving * 0.53), smooth(dt * 12))
     const sway = motion ? Math.sin(stepPhase) * gait : 0
     const bob = motion ? Math.sin(stepPhase * 2) * gait : 0
@@ -426,27 +388,43 @@ export async function stage(canvas, settings, audio) {
     }
     adapt(playing, dt, busy)
     illuminate(state, p, dt, playing, menu)
+    u.drape.value = haunt?.drape ?? 0
+    if (haunt) {
+      const dim = settings.flashes ? 0.71 : 0.28
+      u.fadeDark.value *= 1 - dim * haunt.darkness
+      u.bulb.value *= 1 - dim * 0.76 * haunt.darkness
+      if (motion) camera.rotation.z += 0.021 * haunt.tremor * Math.sin(time * 41)
+    }
+    if (next === 'hall') pass(menu ? null : state, motion)
     footprints(ref.scene, roomName, state)
     if (!menu) ref.mechanisms?.(state, p, settings)
     ref.mist?.update(lo, time, u.bulb.value)
     if (menu) {
       bodies.clear()
+      shadows.reset()
       fx.clear()
       drops(hall, [], time)
     } else {
-      bodies.frame(ref.scene, state, p, dt, u, lo)
+      bodies.frame(ref.scene, state, p, dt, u, settings, haunt, playing)
+      shadows.draw(ref.scene, bodies.actors(), time, !lo && !haunt)
       fx.frame(ref.scene, state, p, u, lo, dt, settings)
       drops(ref.scene, options, time)
       if (roomName === 'home') monitor.update(ref.scene, state, p, lo)
     }
-    if (ref.floor && !lo) drawMirror()
+    if (ref.floor && !lo && mirror.needed(time, camera, u, idle > 0.45 && !busy)) drawMirror()
     renderer.render(ref.scene, camera)
     if (software) {
       waiting = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
       gl.flush()
     }
     changed = false
-    return { sway, bob: bob + 0.28 * drift * Math.sin(time * 1.72), muzzle: u.flareLight.value }
+    return {
+      fear: haunt?.presence ?? 0,
+      whisper: haunt?.whisper,
+      sway,
+      bob: bob + 0.28 * drift * Math.sin(time * 1.72),
+      muzzle: u.flareLight.value,
+    }
   }
   function project(world) {
     point.set(world.x, world.y, world.z).project(camera)
@@ -457,10 +435,29 @@ export async function stage(canvas, settings, audio) {
     }
   }
   canvas.addEventListener('webglcontextlost', () => {
+    mirror.reset()
+    shadows.reset()
     waiting = null
   })
   return {
     frame,
+    prepareParty(room) {
+      peer = room ? room.roster.findIndex((p) => p.id !== room.id) : -1
+      if (peer < 0) bodies.standby()
+      if (room) models.cast(room.roster)
+    },
+    resetFrights() {
+      peer = -1
+      photoPending = false
+      fright.reset()
+      bodies.clear()
+    },
+    photo() {
+      if (settings.frights) {
+        fright.photo()
+        photoPending = true
+      }
+    },
     project,
     load,
     software,

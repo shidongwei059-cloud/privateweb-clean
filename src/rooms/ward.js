@@ -55,12 +55,12 @@ const green = 0x54796c,
 const halfPi = PI / 2
 
 // Set the individual pleats and gathers in the silhouette as well as the surface.
-function cloth(kit, columns, rows, point, color, kind = 'linen') {
+function cloth(kit, columns, rows, point, color, kind = 'linen', value = 0) {
   const panel = new T.PlaneGeometry(1, 1, columns, rows)
   const { position, uv } = panel.attributes
   for (let i = 0; i < position.count; i++) position.setXYZ(i, ...point(uv.getX(i), uv.getY(i)))
   panel.computeVertexNormals()
-  kit.add(panel, [0, 0, 0], color, kind)
+  kit.add(panel, [0, 0, 0], color, kind, value)
 }
 
 function envelope({ box, rod, wire, sign, shadow }) {
@@ -550,6 +550,8 @@ function partitions(kit) {
         return [xx + 0.005 * nx, y, zz + 0.005 * nz]
       },
       0xbcaf92,
+      'linen',
+      shroud ? -1 : 0,
     )
     rod([x, rail, z], [x1, rail, z1], 0.021, chrome, 'polish')
     const r = Math.atan2(nx, nz)

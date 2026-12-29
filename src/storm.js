@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { rainImpacts } from './render/rain.js'
 
 export function weather(scene, u) {
   const sky = new T.Mesh(
@@ -24,19 +25,19 @@ export function weather(scene, u) {
   sky.renderOrder = 2
   scene.add(sky)
   // Streaks are distributed throughout the courtyard. Shader wraps their fall.
-  const drops = new T.BufferGeometry(),
-    positions = [],
-    seed = []
-  for (let i = 0; i < 22500; i++) {
-    const x = -1.41 - Math.random() ** 1.7 * 10.8
+  const drops = new T.BufferGeometry()
+  const positions = new T.Float32BufferAttribute(45000 * 3, 3)
+  const seed = new T.Uint8BufferAttribute(45000 * 2, 2, true)
+  for (let i = 0; i < positions.count; i += 2) {
+    const x = -1.59 - Math.random() ** 1.55 * 10.8
     const y = 19 * Math.random() - 9,
       z = 9 - Math.random() * 33
     const s = Math.random()
-    positions.push(x, y, z, x, y, z)
-    seed.push(s, 0, s, 1)
+    positions.setXYZ(i, x, y, z).setXYZ(i + 1, x, y, z)
+    seed.setXY(i, s, 0).setXY(i + 1, s, 1)
   }
-  drops.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
-  drops.setAttribute('seed', new T.Float32BufferAttribute(seed, 2))
+  drops.setAttribute('position', positions)
+  drops.setAttribute('seed', seed)
   const lines = new T.LineSegments(
     drops,
     new T.ShaderMaterial({
@@ -50,10 +51,14 @@ export function weather(scene, u) {
       void main(){
         vec3 pos=position;
         float t=mod(pos.y-clock*(7.+seed.x*3.6),19.)-9.;
-        pos.y=t+seed.y*(.115+seed.x*.26);
-        pos.x+=.016*(1.-pos.y);
-        pos.z+=.022*pos.y;
-        alpha=(.14+seed.x*.94)*(1.0+flash)*(.21+.79*seed.y)/(1.+distance(cameraPosition,pos)*.28);
+        // A gust travels down the courtyard. Both ends use the same wind.
+        float gust=.038*sin(clock*1.4+.36*pos.z+.51*pos.x);
+        float drift=.083+.064*seed.x+gust;
+        pos.y=t+seed.y*(.095+seed.x*.23);
+        pos.x+=drift*(1.-pos.y);
+        pos.z+=(.062+.03*seed.x+gust)*(pos.y-1.);
+        float fade=1.-smoothstep(-1.63,-1.51,pos.x);
+        alpha=fade*(.17+seed.x*.92)*(1.+flash)*mix(1.,.14,seed.y)/(1.+distance(cameraPosition,pos)*.26);
         gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
       }`,
       fragmentShader: `varying float alpha;
@@ -61,33 +66,10 @@ export function weather(scene, u) {
     }),
   )
   scene.add(lines)
-  // Small bright, short-lived splashes on the exposed parapet cap.
-  const g = new T.BufferGeometry(),
-    p = []
-  for (let j = 0; j < 980; j++) p.push(-1.44 + Math.random() * 0.21, Math.random(), Math.random() * 24 - 18.5)
-  g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
-  scene.add(
-    new T.Points(
-      g,
-      new T.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        blending: T.AdditiveBlending,
-        uniforms: u,
-        vertexShader: `uniform float clock;
-    varying float opacity;
-    void main(){
-      float t=fract(position.y+clock*2.);
-      vec3 coord=vec3(position.x+.083*(position.y-.5)*t, .985+.06*position.y*4.*t*(1.-t), position.z);
-      gl_Position=projectionMatrix*viewMatrix*vec4(coord,1.);
-      opacity=.66*(1.-t);
-      gl_PointSize=clamp(5./gl_Position.w,1.,2.);
-    }`,
-        fragmentShader: `varying float opacity;
-    void main(){gl_FragColor=vec4(.67,.85,1.,opacity);}`,
-      }),
-    ),
-  )
+  // Skip the small bright spray in the planar reflection as well as the rain.
+  const spray = rainImpacts(u)
+  lines.add(spray)
+  const count = spray.geometry.index.count / 6
   const c = document.createElement('canvas')
   c.width = c.height = 128
   const ctx = c.getContext('2d'),
@@ -132,5 +114,14 @@ export function weather(scene, u) {
       depthWrite: false,
     }),
   )
-  return { lines, tubes }
+  return {
+    lines,
+    tubes,
+    quality(simple, touch) {
+      lines.geometry.setDrawRange(0, simple ? 9000 : touch ? 29000 : positions.count)
+      // Keep all eight leaks while scaling the randomly distributed sill spray.
+      spray.geometry.setDrawRange(0, 6 * (simple ? 284 : touch ? 824 : count))
+      u.simpleRain.value = simple
+    },
+  }
 }

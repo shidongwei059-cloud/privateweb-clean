@@ -1,6 +1,7 @@
 import * as T from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { part, batch, shapePool } from './render/batch.js'
 import { bicycle, umbrella } from './props.js'
+import { sillPots } from './render/rain.js'
 import { S } from './materials.js'
 
 const pi = Math.PI,
@@ -14,24 +15,12 @@ export function build(scene, materials) {
   const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
   // Static geometry is transformed once, then batched by area.
   let parts = []
-  function bake(g, matrix, color, kind, value) {
-    g.applyMatrix4(matrix)
-    const count = g.attributes.position.count
-    const c = new T.Color(color).convertLinearToSRGB()
-    const a = new Float32Array(count * 3),
-      b = new Float32Array(count * 2)
-    for (let i = 0; i < count; i++) {
-      c.toArray(a, i * 3)
-      b[i * 2] = kind
-      b[i * 2 + 1] = value
-    }
-    g.setAttribute('tint', new T.BufferAttribute(a, 3))
-    g.setAttribute('info', new T.BufferAttribute(b, 2))
-    return g
-  }
+  const primitive = shapePool()
+  const ball = new T.SphereGeometry(1, 14, 10)
+  const matrix = new T.Matrix4()
   function flush() {
     if (!parts.length) return
-    const merged = mergeGeometries(parts)
+    const merged = batch(parts)
     const mesh = new T.Mesh(merged, materials.surface)
     scene.add(mesh)
     parts = []
@@ -39,21 +28,21 @@ export function build(scene, materials) {
   }
   function add(g, pos, color = white, kind = 0, value = 0, rot = [0, 0, 0], scale = [1, 1, 1]) {
     const q = rot.isQuaternion ? rot : new T.Quaternion().setFromEuler(new T.Euler(...rot))
-    const m = new T.Matrix4().compose(vec(...pos), q, vec(...scale))
-    parts.push(bake(g, m, color, kind, value))
+    matrix.compose(vec(...pos), q, vec(...scale))
+    parts.push(part(g, matrix, color, kind, value))
   }
   function box(x, y, z, w, h, d, color, kind = 0, rot = [0, 0, 0], value = 0) {
-    add(new T.BoxGeometry(w, h, d), [x, y, z], color, kind, value, rot)
+    add(primitive('box', [w, h, d]), [x, y, z], color, kind, value, rot)
   }
   function ell(x, y, z, w, h, d, color, kind = 0, r = [0, 0, 0], value = 0.22) {
-    add(new T.SphereGeometry(1, 14, 10), [x, y, z], color, kind, value, r, [w, h, d])
+    add(ball, [x, y, z], color, kind, value, r, [w, h, d])
   }
   function rod(a, b, r, color, kind = 0, r2 = r, shininess = 0.45, segments = 10) {
     const axis = vec(...b).sub(vec(...a))
     const start = vec(...a)
     const mid = start.addScaledVector(axis, 0.5)
     const q = new T.Quaternion().setFromUnitVectors(up, axis.clone().normalize())
-    add(new T.CylinderGeometry(r2, r, axis.length(), segments), mid.toArray(), color, kind, shininess, q)
+    add(primitive('rod', [r2, r, axis.length(), segments]), mid.toArray(), color, kind, shininess, q)
   }
   function wire(points, r, color, kind = 0) {
     const path = new T.CatmullRomCurve3(points.map((p) => vec(...p)))
@@ -68,20 +57,20 @@ export function build(scene, materials) {
     m.updateMatrixWorld()
     m.traverse((child) => {
       if (!child.isMesh) return
-      parts.push(
-        bake(child.geometry.clone(), child.matrixWorld, child.material.color, 0, child.material.metalness),
-      )
+      parts.push(part(child.geometry, child.matrixWorld, child.material.color, 0, child.material.metalness))
     })
     flush()
   }
   const floor = new T.Mesh(
-    bake(
-      new T.PlaneGeometry(2.64, 24.6),
-      new T.Matrix4().makeRotationX(-pi / 2).setPosition(0, 0, -6.6),
-      white,
-      S.ground,
-      0,
-    ),
+    batch([
+      part(
+        new T.PlaneGeometry(2.64, 24.6),
+        new T.Matrix4().makeRotationX(-pi / 2).setPosition(0, 0, -6.6),
+        white,
+        S.ground,
+        0,
+      ),
+    ]),
     materials.floor,
   )
   scene.add(floor)
@@ -302,7 +291,7 @@ export function build(scene, materials) {
     rod([x, 0.574, z], [x, 0.575, z], 0.157, 0xa69b80, 0, 0.157, 0.55, 26)
   }
   // Flower pot and aspidistra leaves.
-  for (const z of [-4.6, -10.2, 2.56, -13.1]) {
+  for (const z of sillPots) {
     const x = -1.31
     rod([x, 0.98, z], [x, 1.23, z], 0.089, 0xa35e36, 0, 0.143, 0.08, 18)
     rod([x, 1.19, z], [x, 1.246, z], 0.154, 0x965839, 0, 0.154, 0.14, 18)

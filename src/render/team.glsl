@@ -6,8 +6,7 @@ uniform vec4 teamBeams[3];
 
 vec3 teamLight(vec3 position, vec3 normal){
   vec3 total=vec3(0.);
-  for(int i=0;i<3;i++){
-    if(i>=teamCount)break;
+  for(int i=0;i<teamCount;i++){
     vec3 ray=position-teamOrigins[i];
     float square=dot(ray,ray);
     if(square<.008)continue;

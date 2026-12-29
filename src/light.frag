@@ -1,14 +1,17 @@
 varying vec3 p, n, albedo;
 varying vec2 st, tag;
 #include <floor_zero_team>
+#include <floor_zero_shadow>
 uniform float clock, flash, bulb, lightOn;
 uniform float wrongDoor;
+uniform vec4 courtyard;
 uniform float flareLight,exposure,fadeDark;
 uniform vec3 eye, torchDir;
 uniform sampler2D plaster, finishes, facade, signage, track, grime;
 #ifdef FLOOR
 uniform sampler2D mirror;
 uniform mat4 mirrorVP;
+uniform vec4 leaks[8];
 #endif
 
 float saturate(float x){return clamp(x,0.,1.);}
@@ -56,14 +59,40 @@ void main(){
     vec3 micro=texture2D(grime,v*.27).rgb-.5;
     float puddles=tex(v/4.0,vec2(1.,1.)).r+.14*grain.x+.24*outer;
     wet=.12+.88*smoothstep(.31,.66,puddles);
-    rough=.28;
+    // Sample only this beam bay, including the second pipe opposite 404.
+    int bay=int(clamp(floor((7.-v.y)*.25),0.,6.));
+    vec4 leak=leaks[bay==2&&v.x<-.27?7:bay];
+    vec2 delta=v-leak.xy;
+    float radius=length(delta);
+    float pool=1.-smoothstep(.24,.42,radius+.17*grain.x+.055*micro.y);
+    wet=max(wet,pool);
+    col*=1.-.37*pool;
+    rough=mix(.28,.093,pool);
     vec4 projected=mirrorVP*vec4(p,1.);
     vec2 screen=projected.xy/projected.w*.5+.5;
-    vec2 ripple=(micro.xy+grain.xy*.53+rand.xy*.36)*vec2(.011,.026);
-    ripple+=outer*.002*sin(vec2(v.y,v.x)*54.+clock*6.);
+    vec2 ripple=(micro.xy+grain.xy*.53+rand.xy*.36)*vec2(.011,.026)*(1.-.69*pool);
+    if(radius<.41 && dist<8.){
+      float age=mod(clock+leak.w,leak.z);
+      float crest=radius-age*(.51-.152*age)+.006*grain.y;
+      vec2 radial=delta/max(radius,.01);
+      // A leading wave and a weaker trailing crest tilt the reflecting surface.
+      float spread=.008+.009*age+.001*dist;
+      vec2 profile=vec2(crest,crest+.052)/spread;
+      vec2 waves=max(vec2(0.),1.-abs(profile));
+      float strength=pool*(1.-smoothstep(.08,.87,age))*(1.-smoothstep(4.,8.,dist));
+      float rise=dot(waves,vec2(1.,.49))*strength;
+      float trough=max(0.,1.-abs(profile.x+1.17))*strength;
+      vec2 tilt=radial*(rise-trough*.76);
+      N.xz+=tilt*.126;
+      ripple+=(viewMatrix*vec4(tilt.x,0.,tilt.y,0.)).xy*.038;
+      vec3 glint=bay==2&&leak.x>0.?vec3(1.,.54,.17):tintSky;
+      float face=radial.x+.28*radial.y;
+      add+=glint*rise*(.055+.27*face*face)*(.92+.7*grain.r);
+      col*=1.-.52*trough;
+    }
     float fresnel=pow(1.-max(0.,V.y),2.);
     vec3 reflected=texture2D(mirror,screen+ripple).rgb;
-    add+=reflected*wet*(.26+fresnel*.89)*marks;
+    add+=reflected*wet*(.26+fresnel*.89+.28*pool)*marks;
     add+=tintSky*(.012+.044*outer)*smoothstep(.02,.61,rand.r+.35*grain.g)*wet;
   #else
     if(k==1.){
@@ -169,6 +198,12 @@ void main(){
   float gold=1./(1.+5.*dx*dx+10.*pow(abs(p.z+3.49),2.)+p.y*p.y*.51);
   vec3 ember=vec3(1.,.54,.185);
   lit+=ember*(gold*1.40+blade*1.42*exp(-1.21*dx));
+  if(courtyard.w>0.){
+    vec3 ray=courtyard.xyz-p;
+    float red=courtyard.w/(1.+2.5*max(0.,1.21+p.x)+.27*ray.z*ray.z+.93*ray.y*ray.y);
+    lit+=vec3(.72,.088,.02)*red*(.28+max(0.,-B.x));
+    add+=vec3(.31,.042,.011)*wet*red*smoothstep(.46,.91,-R.x);
+  }
   add+=ember*gold*.04;
   add+=ember*shiny*exp(-abs(R.z*dx/max(R.x,.12)+p.z+3.55)*12.)*exp(-.66*dx)*step(.0,R.x)*.63;
   add+=ember*litFloor*exp(-abs(p.x-1.25)*22.)*smoothstep(-.463,-.38,-abs(p.z+3.1))*.78;
@@ -180,7 +215,7 @@ void main(){
   float a=length(dir-torchDir);
   float cone=(1.-smoothstep(.105,.283,a))*.54+(1.-smoothstep(.0,.48,a))*.39;
   cone+=.14*(1.-smoothstep(.36,.71,a))+.08*exp(-abs(a-.27)*82.);
-  float torch=cone*lightOn/(.84+len*len*.10);
+  float torch=cone*lightOn*torchVisibility(p,cone)/(.84+len*len*.10);
   float incident=saturate(dot(B,-dir));
   vec3 lamp=vec3(1.,.897,.725);
   lit+=lamp*torch*(.24+1.23*incident);

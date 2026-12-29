@@ -23,11 +23,17 @@ export function reconnectCode() {
 function rememberSeat(code, active) {
   try {
     if (active) sessionStorage.setItem(recentSeat, JSON.stringify({ code, until: Date.now() + 35000 }))
-    else if (reconnectCode() === code) sessionStorage.removeItem(recentSeat)
+    else if (JSON.parse(sessionStorage.getItem(recentSeat))?.code === code)
+      sessionStorage.removeItem(recentSeat)
   } catch {}
 }
 
-export function connectGame({ onLobby, onState, onMessage, onClose } = {}) {
+// A replacement may receive the same ticket before the previous client gets
+// its close event. Only the current owner can retry or remove that ticket.
+const owners = new Map()
+const retryWindow = 33000
+export function connectGame({ onLobby, onState, onMessage, onClose, onRetry } = {}) {
+  const owner = Symbol()
   let socket = null,
     hello = null,
     ready = false,
@@ -36,50 +42,77 @@ export function connectGame({ onLobby, onState, onMessage, onClose } = {}) {
     token = ''
   let watchdog,
     retryTimer,
+    expiryTimer,
     attempt = 0,
     deadline = 0,
     lastMessage = 0,
     lastRemembered = 0
-  let lastInput = -Infinity,
-    lastRoom = '',
-    lastYaw,
-    lastPitch,
-    moving = false
+  let lastInput = null,
+    lastSent = 0
 
   function clear() {
     clearTimeout(retryTimer)
     clearInterval(watchdog)
     ready = false
-    lastInput = -Infinity
-    lastRoom = ''
-    moving = false
+    lastInput = null
     const ws = socket
     socket = null
     ws?.close()
   }
-  function finish(reason) {
+  function endRetry() {
+    if (!deadline) return
+    clearTimeout(expiryTimer)
+    attempt = deadline = 0
+    onRetry?.(0)
+  }
+  function reset(discard) {
     clear()
-    if (code) rememberSeat(code, false)
+    // The server can reject a saved seat before sending a new ticket.
+    const room = code || (discard && hello?.code)
+    const saved = token || hello?.resumeToken
+    if (owners.get(saved) === owner) owners.delete(saved)
+    if (room && saved && !owners.has(saved) && ticket(room) === saved) {
+      rememberSeat(room, false)
+      if (discard) ticket(room, null)
+    }
     hello = null
     id = code = token = ''
-    attempt = deadline = 0
+    endRetry()
+  }
+  function finish(reason, discard = false) {
+    reset(discard)
     onClose?.(reason)
   }
+  function expired() {
+    finish('重连超时，请重新加入房间')
+  }
+  function current() {
+    if (token && owners.get(token) !== owner) finish('已在其他窗口恢复连接')
+    else if (deadline && Date.now() >= deadline) expired()
+    else return true
+    return false
+  }
   function disconnected(event) {
-    clear()
-    if (event?.code === 4000) return finish(event.reason || '已断开连接')
+    if (event?.code === 4000) return finish(event.reason || '已断开连接', true)
     if (!id || !token) return finish('连接失败，请检查网络或服务器')
-    if (!deadline) deadline = Date.now() + 33000
-    if (Date.now() >= deadline) return finish('重连超时，请重新加入房间')
+    if (!current()) return
+    clear()
+    if (!deadline) {
+      deadline = Date.now() + retryWindow
+      // Also cover a stalled handshake or backoff that straddles the deadline.
+      expiryTimer = setTimeout(expired, retryWindow)
+    }
     // A retry always resumes an existing seat. Replaying "create" here would
     // leave the original team behind in a different lobby.
     hello = { type: 'join', code, resumeToken: token, resumeOnly: true }
     retryTimer = setTimeout(open, Math.min(3000, 400 * 2 ** attempt))
-    if (attempt++ === 0) onMessage?.('连接中断，正在重连…')
+    if (attempt++ === 0) {
+      onRetry?.(deadline)
+      if (deadline) onMessage?.('连接中断，正在重连…')
+    }
   }
   function open() {
-    if (!hello) return
-    if (deadline && Date.now() >= deadline) return finish('重连超时，请重新加入房间')
+    if (!hello || !current()) return
     let ws
     try {
       ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/room')
@@ -95,13 +128,13 @@ export function connectGame({ onLobby, onState, onMessage, onClose } = {}) {
     // Browsers follow a connection error with a close event. Handle it once.
     ws.onerror = () => {}
     ws.onopen = () => {
-      if (socket === ws) ws.send(JSON.stringify(hello))
+      if (socket === ws && current()) ws.send(JSON.stringify(hello))
     }
     ws.onclose = (event) => {
       if (socket === ws) disconnected(event)
     }
     ws.onmessage = (event) => {
-      if (socket !== ws) return
+      if (socket !== ws || !current()) return
       lastMessage = Date.now()
       if (ready && code && lastMessage - lastRemembered >= 2500) {
         rememberSeat(code, true)
@@ -114,17 +147,22 @@ export function connectGame({ onLobby, onState, onMessage, onClose } = {}) {
         return finish('服务器响应异常')
       }
       if (msg?.type === 'ticket') {
+        if (!msg.id || !msg.code || !msg.resumeToken || (token && token !== msg.resumeToken))
+          return finish('服务器响应异常')
         id = msg.id
         code = msg.code
         token = msg.resumeToken
+        owners.set(token, owner)
         ticket(code, token)
         rememberSeat(code, true)
         lastRemembered = lastMessage
       } else if (msg?.type === 'lobby') {
+        if (!token || !msg.lobby?.phase) return finish('服务器响应异常')
         const resumed = attempt > 0
         ready = true
-        deadline = attempt = 0
-        if (msg.lobby.phase !== 'playing') lastRoom = ''
+        endRetry()
+        if (socket !== ws) return
+        if (msg.lobby.phase !== 'playing') lastInput = null
         onLobby?.(msg.lobby)
         if (resumed && socket === ws) onMessage?.('已恢复连接')
       } else if (msg?.type === 'state' && ready) onState?.(msg.state)
@@ -132,24 +170,20 @@ export function connectGame({ onLobby, onState, onMessage, onClose } = {}) {
     }
   }
   function leave() {
-    if (socket?.readyState === 1) socket.send(JSON.stringify({ type: 'leave' }))
-    clear()
-    if (code && token && ticket(code) === token) {
-      rememberSeat(code, false)
-      ticket(code, null)
-    }
-    id = code = token = ''
-    attempt = deadline = 0
-    hello = null
+    const connected = socket?.readyState === 1
+    if (connected) socket.send(JSON.stringify({ type: 'leave' }))
+    // Cancelling a reload before the socket opens never touched the old seat.
+    reset(connected || !!token)
   }
   function begin(request) {
     if (hello) leave()
     hello = request
     open()
   }
-  function send(packet) {
-    if (!ready || socket?.readyState !== 1 || socket.bufferedAmount > 16384) return
+  function send(packet, stop = false) {
+    if (!ready || socket?.readyState !== 1 || (!stop && socket.bufferedAmount > 16384)) return false
     socket.send(JSON.stringify(packet))
+    return true
   }
   return {
     get id() {
@@ -172,20 +206,29 @@ export function connectGame({ onLobby, onState, onMessage, onClose } = {}) {
     },
     sendInput({ room, x, z, yaw, pitch, sprint }) {
       if (!ready) return
-      const now = performance.now(),
+      const prev = lastInput,
+        now = performance.now(),
         active = !!(x || z)
-      // Rate limit identical movement, but a release or teleport must go
-      // through immediately. No stale inputs are queued across a reconnect.
-      if (room === lastRoom && active === moving) {
-        const still = !active && yaw === lastYaw && pitch === lastPitch
-        if (now - lastInput < (still ? 500 : 1000 / 36)) return
+      // The server holds movement for one second. Refresh held controls well
+      // inside that window, sampling continuous look and stick changes faster.
+      if (
+        prev &&
+        room === prev.room &&
+        sprint === prev.sprint &&
+        Math.sign(x) === Math.sign(prev.x) &&
+        Math.sign(z) === Math.sign(prev.z)
+      ) {
+        const same = x === prev.x && z === prev.z && yaw === prev.yaw && pitch === prev.pitch
+        if (now - lastSent < (same ? (active ? 250 : 500) : 1000 / 36)) return
       }
-      moving = active
-      lastInput = now
-      lastRoom = room
-      lastYaw = yaw
-      lastPitch = pitch
-      send({ type: 'input', input: { room, x, z, yaw, pitch, sprint } })
+      // A pause can be the last input before rendering stops. Allow exactly
+      // one release after an enqueued move, even on a congested socket.
+      const stop = !active && !!(prev?.x || prev?.z)
+      const input = { room, x, z, yaw, pitch, sprint }
+      if (send({ type: 'input', input }, stop)) {
+        lastSent = now
+        lastInput = input
+      }
     },
     action({ type, target, value, yaw, pitch, room }) {
       send({ type: 'action', action: { type, target, value, yaw, pitch, room } })

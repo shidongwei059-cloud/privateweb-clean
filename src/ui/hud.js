@@ -79,7 +79,7 @@ export function createHUD(touch) {
     txt('tip', text)
     tipTimer = setTimeout(() => txt('tip', ''), time)
   }
-  function init(s, p) {
+  function init(s, p, swapStick) {
     mode('cooperative', s.team)
     mode('timed', s.mode === 'challenge')
     toggle('challenge', s.mode === 'challenge')
@@ -87,7 +87,12 @@ export function createHUD(touch) {
     caption('')
     tip('')
     if (s.time < 1.1)
-      tip(touch ? '左手移动，右手滑动环顾 · 点手掌调查' : 'WASD 移动　鼠标环顾　E 调查　J 地图　Esc 暂停', 6200)
+      tip(
+        touch
+          ? (swapStick ? '右侧移动，左侧环顾' : '左侧移动，右侧环顾') + ' · 点手掌调查'
+          : 'WASD 移动　鼠标环顾　E 调查　J 地图　Esc 暂停',
+        6200,
+      )
   }
   function feedback(name) {
     const el =
@@ -216,6 +221,7 @@ export function createHUD(touch) {
       .filter((e) => e.room === p.room && !e.dead && e.born <= s.time && dist(p, e) < 8.5)
       .sort((a, b) => dist(a, p) - dist(b, p))[0]
     const warn = !!(foe && !p.hidden && !p.down && clear(p.room, p, foe))
+    mode('striking', warn && dist(p, foe) < 1.85 && (foe.strike || s.time - p.lastHit < 0.48))
     mode('danger', warn)
     toggle('threat', warn)
     if (warn) {

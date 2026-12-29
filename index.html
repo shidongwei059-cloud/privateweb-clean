@@ -32,6 +32,15 @@
       <div id="transition" aria-hidden="true"></div>
       <div id="screen" hidden></div>
       <div id="notice" role="status" aria-live="polite"></div>
+      <dialog id="reconnect" aria-labelledby="retry-title" aria-describedby="retry-info">
+        <small>联机调查<span id="retry-code"></span></small>
+        <h2 id="retry-title">连接中断，正在重连</h2>
+        <p id="retry-info"></p>
+        <div>
+          <button type="button" class="action" id="retry-stay" hidden>继续等待</button>
+          <button type="button" class="action" id="retry-leave">离开房间</button>
+        </div>
+      </dialog>
       <div id="loader" role="status">
         <img src="./src/maps/title.webp" alt="第零层" /><span>正在进入四号楼</span><i></i>
       </div>

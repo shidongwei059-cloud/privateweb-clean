@@ -1,11 +1,13 @@
 import { clamp, wrap } from './game/world.js'
+import { stickMotion, onMoveSide } from './ui/stick.js'
 
 export const isTouch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0
-export function controls({ canvas, stick, knob, settings, command, playing, assist, sync }) {
+export function controls({ canvas, stick, knob, settings, command, playing, assist, sync, changed }) {
   let yaw = 0,
     pitch = 0,
     drag = null,
-    left = null,
+    thumb = null,
+    sprint = false,
     lockRequested = false,
     unlockedAt = -2000
   let sx = 0,
@@ -29,15 +31,18 @@ export function controls({ canvas, stick, knob, settings, command, playing, assi
       z: clamp(sz + move('KeyS') - move('KeyW'), -1, 1),
       yaw,
       pitch,
-      sprint: !!(move('ShiftLeft') || move('ShiftRight') || Math.hypot(sx, sz) > 0.93),
+      sprint: !!(move('ShiftLeft') || move('ShiftRight') || sprint),
     }
   }
   function releaseStick() {
-    const id = left
-    left = null
+    if (!thumb) return
+    const { id, owner } = thumb
+    thumb = null
     sx = sz = 0
-    if (id !== null && stick.hasPointerCapture(id)) stick.releasePointerCapture(id)
-    knob.style.transform = ''
+    sprint = false
+    if (owner.hasPointerCapture(id)) owner.releasePointerCapture(id)
+    knob.style.transform = stick.style.transform = ''
+    stick.classList.remove('held', 'running')
   }
   function stop() {
     releaseStick()
@@ -91,6 +96,13 @@ export function controls({ canvas, stick, knob, settings, command, playing, assi
       command('fire')
       return
     }
+    if (
+      e.pointerType === 'touch' &&
+      onMoveSide(e.clientX, e.clientY, innerWidth, innerHeight, settings.swapStick)
+    ) {
+      if (!thumb) beginStick(e, true)
+      return
+    }
     if (drag) return
     canvas.setPointerCapture(e.pointerId)
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, total: 0 }
@@ -104,6 +116,7 @@ export function controls({ canvas, stick, knob, settings, command, playing, assi
     aim(dx * (mouse ? 0.004 : 2.77 / innerHeight), dy * (mouse ? 0.004 : 2.16 / innerHeight))
     drag.x = e.clientX
     drag.y = e.clientY
+    changed()
   })
   canvas.addEventListener('pointerup', (e) => {
     if (!drag || e.pointerId !== drag.id) return
@@ -116,34 +129,54 @@ export function controls({ canvas, stick, knob, settings, command, playing, assi
     if (drag?.id === e.pointerId) drag = null
   })
   function steer(e) {
-    const rect = stick.getBoundingClientRect(),
-      max = rect.width * 0.42
-    const x = e.clientX - rect.left - rect.width / 2,
-      z = e.clientY - rect.top - rect.height / 2
-    const size = Math.max(max, Math.hypot(x, z))
-    sx = x / size
-    sz = z / size
-    knob.style.transform = 'translate(' + sx * max * 0.72 + 'px,' + sz * max * 0.72 + 'px)'
+    const next = stickMotion(e.clientX - thumb.x, e.clientY - thumb.y, thumb.radius, sprint)
+    sx = next.x
+    sz = next.z
+    sprint = next.sprint
+    stick.classList.toggle('running', sprint)
+    knob.style.transform = 'translate(' + next.dx + 'px,' + next.dz + 'px)'
+    changed()
   }
-  stick.addEventListener('pointerdown', (e) => {
-    if (!playing() || left !== null) return
+  function beginStick(e, floating) {
+    if (!playing() || thumb || e.button !== 0) return
     sync(e.timeStamp)
     if (!playing()) return
     e.preventDefault()
-    left = e.pointerId
-    stick.setPointerCapture(left)
+    const rect = stick.getBoundingClientRect()
+    const cx = rect.left + rect.width * 0.5,
+      cy = rect.top + rect.height * 0.5
+    const owner = floating ? canvas : stick
+    const x = floating ? e.clientX : cx,
+      y = floating ? e.clientY : cy
+    owner.setPointerCapture(e.pointerId)
+    thumb = { id: e.pointerId, owner, x, y, radius: rect.width * 0.42 }
+    if (floating) {
+      // Keep the visual ring inside the viewport. The finger is always
+      // the neutral point, even for a press near a rounded screen edge.
+      const r = rect.width * 0.5 + 4
+      const dx = clamp(x, r, innerWidth - r) - cx,
+        dy = clamp(y, r, innerHeight - r) - cy
+      stick.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'
+    }
+    stick.classList.add('held')
     steer(e)
-  })
-  stick.addEventListener('pointermove', (e) => {
-    if (left === e.pointerId) steer(e)
-  })
-  for (const event of ['lostpointercapture', 'pointerup', 'pointercancel'])
-    stick.addEventListener(event, (e) => {
-      if (e.pointerId === left) {
+  }
+  stick.addEventListener('pointerdown', (e) => beginStick(e, false))
+  for (const owner of [stick, canvas]) {
+    owner.addEventListener('pointermove', (e) => {
+      if (thumb?.id !== e.pointerId) return
+      sync(e.timeStamp)
+      if (thumb && playing()) steer(e)
+    })
+    for (const event of ['lostpointercapture', 'pointerup', 'pointercancel']) {
+      owner.addEventListener(event, (e) => {
+        if (thumb?.id !== e.pointerId || thumb.owner !== owner) return
         sync(e.timeStamp)
         releaseStick()
-      }
-    })
+        changed()
+      })
+    }
+  }
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
     if (e.code === 'Escape' && !e.repeat) {
@@ -181,14 +214,20 @@ export function controls({ canvas, stick, knob, settings, command, playing, assi
       if (!e.repeat) command(op)
     } else if (/^(Key[WASD]|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(e.code)) {
       e.preventDefault()
-      if (!keys.has(e.code)) sync(e.timeStamp)
-      if (playing()) keys.add(e.code)
+      if (!keys.has(e.code)) {
+        sync(e.timeStamp)
+        if (playing()) {
+          keys.add(e.code)
+          changed()
+        }
+      }
     }
   })
   window.addEventListener('keyup', (e) => {
     if (keys.has(e.code)) {
       sync(e.timeStamp)
       keys.delete(e.code)
+      changed()
     }
   })
   window.addEventListener('blur', () => {
@@ -198,7 +237,9 @@ export function controls({ canvas, stick, knob, settings, command, playing, assi
   window.addEventListener('orientationchange', () => {
     releaseStick()
     keys.clear()
+    if (drag && canvas.hasPointerCapture(drag.id)) canvas.releasePointerCapture(drag.id)
     drag = null
+    changed()
   })
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && playing()) command('pause')

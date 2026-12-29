@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import { mkdir, readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { createGameServer } from '../server.js'
-import { createGame, act } from '../src/game/engine.js'
+import { createGame, act, step } from '../src/game/engine.js'
 import { checkpoint, saved } from '../src/game/save.js'
 import { answer, minSwitchMoves } from '../src/game/story.js'
 import { layouts } from '../src/game/world.js'
@@ -35,7 +35,7 @@ const shot = async (page, name) => {
 }
 const store = 'floor-zero/v1/'
 
-async function openPage({ touch = false, offline = false, quality = 'low', width, height } = {}) {
+async function openPage({ touch = false, offline = false, quality = 'low', width, height, transport } = {}) {
   const page = await browser.newPage({
     hasTouch: touch,
     isMobile: touch,
@@ -68,9 +68,48 @@ async function openPage({ touch = false, offline = false, quality = 'low', width
     },
     { store, quality },
   )
+  if (transport) await page.routeWebSocket(/\/room$/, transport)
   await page.goto(offline ? file : url)
   await waitPage(page, 'menu')
+  await validFrame(page)
   return page
+}
+
+async function validFrame(page) {
+  const status = await page.locator('#view').evaluate((canvas) => {
+    const gl = canvas.getContext('webgl2')
+    return gl && !gl.isContextLost() ? gl.getError() : -1
+  })
+  assert.equal(status, 0, 'the WebGL renderer must not leave failed draws in the queue')
+}
+
+async function graphicsRecovery() {
+  const page = await openPage({ touch: true, width: 736, height: 344, quality: 'high' })
+  await button(page, 'story').tap()
+  await button(page, 'start').tap()
+  await page.getByText('四楼外廊', { exact: true }).waitFor()
+  const canvas = page.locator('#view')
+  // Exercise the same browser events produced when a suspended mobile tab
+  // loses its graphics resources, without faking a pause or a reload.
+  await canvas.evaluate((view) => {
+    view.loss = view.getContext('webgl2').getExtension('WEBGL_lose_context')
+    view.loss.loseContext()
+  })
+  await waitPage(page, 'pause')
+  await canvas.evaluate((view) => view.loss.restoreContext())
+  await page.waitForFunction(() => {
+    const gl = document.getElementById('view').getContext('webgl2')
+    return !gl.isContextLost() && !!gl.getParameter(gl.CURRENT_PROGRAM)
+  })
+  await validFrame(page)
+  await button(page, 'resume').tap()
+  await waitPage(page, 'play')
+  await page.locator('.torch-btn').tap()
+  await page.locator('#game.lights-out').waitFor()
+  await shot(page, 'recovered')
+  await validFrame(page)
+  await page.close()
+  console.log('PASS graphics context loss, pause, restored high quality scene and touch controls')
 }
 
 async function throughEntry(touch) {
@@ -121,6 +160,12 @@ async function throughEntry(touch) {
   if (touch) await page.locator('.evidence footer button').tap()
   else await key('e')
   await waitPage(page, 'play')
+  const startled = page.locator('#game.startled')
+  await startled.waitFor({ state: 'attached' })
+  if (qaDir) await page.screenshot({ path: qaDir + '/' + prefix + 'fright.jpg', type: 'jpeg', quality: 91 })
+  await startled.waitFor({ state: 'detached' })
+  await validFrame(page)
+  assert.equal(await page.locator('#hp').textContent(), '100', 'an apparition cannot damage the witness')
   if (touch) await hit('journal')
   else await key('j')
   await waitPage(page, 'journal')
@@ -136,6 +181,8 @@ async function throughEntry(touch) {
   else await key('p')
   await hit('options')
   await hit('toggle', 'flashes')
+  assert.equal(await button(page, 'toggle', 'frights').getAttribute('aria-pressed'), 'true')
+  await hit('toggle', 'frights')
   await shot(page, prefix + 'settings')
   await hit('back')
   await hit('leave')
@@ -162,12 +209,62 @@ async function throughEntry(touch) {
   }
   await page.reload()
   await waitPage(page, 'menu')
+  assert.equal(
+    await page.evaluate((store) => JSON.parse(localStorage.getItem(store + 'preferences')).frights, store),
+    false,
+  )
   assert.deepEqual(await inspectSave(), prior, 'browser should retain the whole save across a reload')
   await click(page, 'continue')
   await page.getByText('404 · 林家旧居', { exact: true }).waitFor()
   assert.match(await page.locator('#purpose').innerText(), /挂钟/)
   console.log('PASS', prefix, 'menu, movement, interaction, notes, journal, settings, autosave, reload')
   await page.close()
+}
+
+async function curtain() {
+  const page = await openPage({ touch: true, width: 704, height: 352, quality: 'high' })
+  const g = createGame({ seed: 129, difficulty: 'calm' })
+  const bot = testingPlayer(g)
+  bot.go('home')
+  bot.solve('home')
+  bot.use('cache')
+  bot.go('office')
+  bot.solve('office')
+  bot.use('cache')
+  bot.go('ward')
+  for (let i = 0; i < 35; i++) step(g, 0.04, { 1: { z: -0.58, yaw: 0, pitch: -0.12 } })
+  bot.approach('omen')
+  assert.ok(g.flags.ecurtain)
+  checkpoint(g)
+  await page.evaluate(({ store, s }) => localStorage.setItem(store + 'journey', JSON.stringify(s)), {
+    store,
+    s: saved(),
+  })
+  await page.reload()
+  await waitPage(page, 'menu')
+  // Capture the short subtitle from the start, even on a software driver
+  // where saving the previous frame can outlast the spoken line.
+  await page.evaluate(() => {
+    window.captions = []
+    const line = document.getElementById('subtitles')
+    const observer = new MutationObserver(() => {
+      if (line.textContent && line.getClientRects().length) window.captions.push(line.textContent)
+    })
+    observer.observe(line, { childList: true, characterData: true, subtree: true })
+  })
+  await button(page, 'continue').tap()
+  const effect = page.locator('#game.startled')
+  await effect.waitFor({ state: 'attached' })
+  if (qaDir) await page.screenshot({ path: qaDir + '/ward.jpg', type: 'jpeg', quality: 92 })
+  await effect.waitFor({ state: 'detached' })
+  await page.waitForFunction(() => window.captions.some((t) => t.includes('好看吗')))
+  await validFrame(page)
+  assert.equal(await page.locator('#hp').textContent(), String(g.players[1].hp))
+  await button(page, 'pause').tap()
+  await button(page, 'leave').tap()
+  await waitPage(page, 'menu')
+  await page.close()
+  console.log('PASS high quality ward, patient and fabric, saved camera and non-damaging scare')
 }
 
 async function mechanisms() {
@@ -336,9 +433,109 @@ async function transfer() {
   await b.close()
   console.log('PASS portable offline save, validation, confirmation, mobile import and saved TV evidence')
 }
+async function thumbControl() {
+  const page = await openPage({ touch: true, width: 568, height: 320 })
+  const cdp = await page.context().newCDPSession(page)
+  const send = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  const tap = (op, value) => button(page, op, value).tap()
+  await tap('options')
+  await tap('toggle', 'frights')
+  await tap('toggle', 'swapStick')
+  await shot(page, 'phone-compact-options')
+  await tap('back')
+  await tap('story')
+  await tap('start')
+  await waitPage(page, 'play')
+  const base = await page.locator('#walk').boundingBox()
+  const action = await page.locator('.use-btn').boundingBox()
+  assert.ok(base.x > 365 && action.x < 110)
+  const move = { id: 1, x: 379, y: 155 }
+  const turn = { id: 2, x: 144, y: 128 }
+  await send('touchStart', [move])
+  await page.locator('#walk.held').waitFor()
+  const shifted = await page.locator('#walk').boundingBox()
+  assert.ok(Math.abs(shifted.x + shifted.width * 0.5 - move.x) < 1)
+  await send('touchStart', [move, turn])
+  await send('touchMove', [
+    { ...move, y: 100 },
+    { ...turn, x: 191 },
+  ])
+  await page.locator('#walk.running').waitFor()
+  await shot(page, 'phone-right-stick')
+  await send('touchCancel', [])
+  await page.locator('#walk.held').waitFor({ state: 'detached' })
+  assert.deepEqual(await page.locator('#walk').boundingBox(), base)
+  await tap('pause')
+  await tap('leave')
+  await waitPage(page, 'menu')
+  const saved = await page.evaluate(
+    (store) => ({
+      prefs: JSON.parse(localStorage.getItem(store + 'preferences')),
+      me: JSON.parse(localStorage.getItem(store + 'journey')).players[1],
+    }),
+    store,
+  )
+  assert.equal(saved.prefs.swapStick, true)
+  assert.equal(saved.prefs.frights, false)
+  assert.ok(saved.me.yaw < -0.22 && saved.me.z < 0)
+  await page.close()
+  console.log(
+    'PASS small landscape, switch hands, floating stick, simultaneous turn, sprint and touch cancellation',
+  )
+}
+
+async function sharedPhoto(a, b) {
+  // Both players stand at the very same table. Let the observer watch
+  // throughout the event, including while the first player is reading.
+  for (const page of [a, b]) {
+    await page.bringToFront()
+    await Promise.all([page.keyboard.down('w'), page.waitForTimeout(1120).then(() => page.keyboard.up('w'))])
+    await page.locator('#interact:visible').filter({ hasText: '404' }).tap()
+    await page.locator('#interact:visible').filter({ hasText: '全家福' }).waitFor()
+  }
+  await b.evaluate(() => {
+    const root = document.querySelector('#game')
+    window.witnessed = false
+    const observer = new MutationObserver(() => {
+      if (root.classList.contains('startled') || root.dataset.page === 'read') window.witnessed = true
+    })
+    observer.observe(root, { attributes: true })
+  })
+  await a.bringToFront()
+  await a.locator('#interact').tap()
+  await waitPage(a, 'read')
+  await a.locator('.evidence footer button').tap()
+  const effect = a.locator('#game.startled')
+  await effect.waitFor({ state: 'attached' })
+  await effect.waitFor({ state: 'detached' })
+  await b.getByText('校准墙上的挂钟', { exact: true }).first().waitFor()
+  assert.equal(await b.evaluate(() => window.witnessed), false, 'the apparition is private')
+  for (const page of [a, b]) {
+    assert.equal(await page.locator('#hp').textContent(), '100')
+    await validFrame(page)
+  }
+}
+
 async function coop() {
   const a = await openPage({ touch: true })
-  const b = await openPage({ touch: true, width: 667, height: 320 })
+  // Interrupt the real second transport, including the first few retries.
+  // Never synthesize a ticket, a server response or an in-game snapshot.
+  let drop,
+    hold = false,
+    retries = 0
+  const b = await openPage({
+    touch: true,
+    width: 667,
+    height: 320,
+    transport(route) {
+      if (hold) {
+        retries++
+        return route.close({ code: 3340, reason: 'test' })
+      }
+      const server = route.connectToServer()
+      drop = () => Promise.all([route.close({ code: 3340 }), server.close({ code: 3340 })])
+    },
+  })
   await click(a, 'online')
   await a.locator('#alias').fill('木棉')
   await click(a, 'createRoom')
@@ -365,6 +562,26 @@ async function coop() {
   await shot(b, 'team-game')
   await click(a, 'ping')
   await b.locator('#notice').filter({ hasText: '木棉 示意集合' }).waitFor()
+  await click(b, 'journal')
+  await waitPage(b, 'journal')
+  hold = true
+  await drop()
+  const retry = b.locator('#reconnect[open]')
+  await retry.waitFor()
+  assert.equal(await b.locator('#retry-code').innerText(), code)
+  await shot(b, 'team-reconnect')
+  await b.locator('#retry-leave').tap()
+  await b.locator('#retry-stay').tap()
+  await b.waitForTimeout(820)
+  assert.ok(retries >= 1)
+  hold = false
+  await retry.waitFor({ state: 'detached', timeout: 10000 })
+  await waitPage(b, 'journal')
+  await b.locator('[data-map-player="1"]').waitFor()
+  await click(b, 'resume')
+  await waitPage(b, 'play')
+  await click(b, 'ping')
+  await a.locator('#notice').filter({ hasText: '晚风 示意集合' }).waitFor()
   await b.reload()
   await waitPage(b, 'menu')
   await b.locator('button[data-cmd="online"]').filter({ hasText: code }).waitFor()
@@ -373,6 +590,7 @@ async function coop() {
   await click(b, 'joinRoom')
   await waitPage(b, 'play')
   await b.locator('#teamList').getByText('木棉').waitFor()
+  await sharedPhoto(a, b)
   await click(a, 'pause')
   await click(a, 'leave')
   await click(a, 'quit')
@@ -383,11 +601,16 @@ async function coop() {
   await click(b, 'quit')
   await waitPage(b, 'menu')
   await Promise.all([a, b].map((p) => p.close()))
-  console.log('PASS two independent browser clients, create, join, start, ping, refresh and rejoin, quit')
+  console.log(
+    'PASS two clients, create, join, ping, reconnect with journal open, rejoin, shared clue and private scare, quit',
+  )
 }
 try {
   if (test('desktop')) await throughEntry(false)
   if (test('touch')) await throughEntry(true)
+  if (test('thumb')) await thumbControl()
+  if (test('recovery')) await graphicsRecovery()
+  if (test('ward')) await curtain()
   if (test('puzzles')) await mechanisms()
   if (test('transfer')) await transfer()
   if (test('coop')) await coop()

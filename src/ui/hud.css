@@ -21,6 +21,23 @@
 #hands {
   transition: opacity 0.17s;
 }
+#game.startled #context,
+#game.startled #dots,
+#game.startled #direction,
+#game.startled #tip,
+#game.startled #aim {
+  opacity: 0;
+}
+#game.startled #hands {
+  opacity: 0.12;
+}
+#game.startled #interact {
+  pointer-events: none;
+}
+#game.striking #context,
+#game.striking #direction {
+  opacity: 0.12;
+}
 .menu #hands,
 .hiding #hands,
 .down #hands {
@@ -876,5 +893,69 @@
 @media (orientation: portrait) {
   #signals .callout {
     max-width: 38vw;
+  }
+}
+
+/* Keep the movement ring anchored between touches. Floating it never
+   moves an action button, the health meter, or the central reticle. */
+#walk.held {
+  border-color: #f9e2b8ba;
+  background: #17181279;
+  pointer-events: none;
+}
+#walk.running {
+  box-shadow:
+    0 0 0 4px #f0ba7142,
+    inset 0 0 13px #e99c3f40;
+  border-color: #f1bc76;
+}
+#walk.running::before {
+  content: '';
+  position: absolute;
+  top: 5%;
+  width: 9%;
+  height: 9%;
+  border: solid #f8c681;
+  border-width: 2px 2px 0 0;
+  transform: rotate(-45deg);
+}
+#walk.running i {
+  background: #edb26e6e;
+  border-color: #ffe1b9;
+}
+.swap-stick #walk {
+  left: auto;
+  right: max(7%, calc(env(safe-area-inset-right) + 9px));
+}
+.swap-stick #action-pad .torch-btn {
+  right: auto;
+  left: max(5%, calc(env(safe-area-inset-left) + 9px));
+}
+.swap-stick #action-pad .use-btn {
+  right: auto;
+  left: max(6%, calc(env(safe-area-inset-left) + 10px));
+}
+.swap-stick #action-pad .fire-btn {
+  right: auto;
+  left: calc(max(6%, env(safe-area-inset-left)) + clamp(63px, 17dvh, 99px));
+}
+.swap-stick #status {
+  left: auto;
+  right: var(--rx);
+  flex-direction: row-reverse;
+}
+.touch.swap-stick.armed #ammo {
+  left: auto;
+  right: calc(100% + 6px);
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .touch.swap-stick.armed #tip {
+    left: 42%;
+  }
+}
+@media (orientation: landscape) and (max-width: 615px) {
+  .touch.swap-stick #tip,
+  .touch.swap-stick.armed #tip {
+    left: 39%;
   }
 }

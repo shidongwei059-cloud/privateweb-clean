@@ -8,10 +8,13 @@ import moveShader from './move.frag?raw'
 import vertexShader from './light.vert?raw'
 import fullShader from './light.frag?raw'
 import teamShader from './render/team.glsl?raw'
+import occluder from './render/occluder.glsl?raw'
 
 // A shared shader chunk avoids drift between indoor, wet-floor and low-power variants.
 export function withTeamLights(fragmentShader) {
-  return fragmentShader.replace('#include <floor_zero_team>', teamShader)
+  return fragmentShader
+    .replace('#include <floor_zero_team>', teamShader)
+    .replace('#include <floor_zero_shadow>', occluder)
 }
 
 export const S = {
@@ -41,6 +44,8 @@ export async function materials() {
       return { value: tex }
     }),
   )
+  const track = contactMap()
+  track.format = THREE.RedFormat
   const uniforms = {
     plaster: textures[0],
     fabric: textures[3],
@@ -49,9 +54,10 @@ export async function materials() {
     fadeDark: { value: 1 },
     exposure: { value: 1 },
     omen: { value: 0 },
-    advance: { value: 0 },
     pressure: { value: 0 },
+    drape: { value: 0 },
     wrongDoor: { value: 0 },
+    courtyard: { value: new THREE.Vector4(0, 0, 0, 0) },
     tapeOn: { value: 0 },
     tape: { value: null },
     viewport: { value: 800 },
@@ -59,7 +65,7 @@ export async function materials() {
     facade: textures[2],
     grime: { value: makeNoise() },
     signage: { value: labels() },
-    track: { value: contactMap() },
+    track: { value: track },
     clock: { value: 0 },
     bulb: { value: 1 },
     flash: { value: 0 },
@@ -71,6 +77,9 @@ export async function materials() {
     eye: { value: new THREE.Vector3() },
     mirror: { value: null },
     mirrorVP: { value: new THREE.Matrix4() },
+    casting: { value: 0 },
+    casterVP: { value: new THREE.Matrix4() },
+    casterDepth: { value: null },
   }
   const mat = (defines = {}, fragmentShader = fullShader) =>
     new THREE.ShaderMaterial({

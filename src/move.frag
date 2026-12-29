@@ -4,6 +4,7 @@ varying vec2 st, tag;
 #include <floor_zero_team>
 uniform float flash,bulb,lightOn;
 uniform float wrongDoor;
+uniform vec4 courtyard;
 uniform float flareLight,exposure,fadeDark;
 uniform vec3 eye,torchDir;
 uniform sampler2D plaster,finishes,facade,signage,track;
@@ -60,5 +61,6 @@ void main(){
   fill+=vec3(1.,.897,.725)*cone*lightOn*(.24+1.23*max(0.,dot(n,V)))/(.84+dist*dist*.1);
   fill+=vec3(1.,.44,.21)*flareLight*1.6/(.92+.22*dist*dist);
   fill+=teamLight(p,n);
+  if(courtyard.w>0.)fill+=vec3(.54,.071,.018)*courtyard.w/(1.+2.5*max(0.,1.21+p.x)+.27*sq(p.z-courtyard.z));
   gl_FragColor=vec4(mix((col*fill+add)*ao+.012,vec3(.062,.094,.105),smoothstep(3.,24.,dist)*.68)*exposure*(.37+.63*fadeDark),1.);
 }

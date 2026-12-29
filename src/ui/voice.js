@@ -91,5 +91,9 @@ export function voiceover(prefs, context) {
     if (delay) timer = setTimeout(() => stream(ids), delay)
     else stream(ids)
   }
-  return { sync, stop, perform }
+  function prepare(id) {
+    const ctx = context()
+    if (ctx && source(id) && !prefs.muted) decode(ctx, id)
+  }
+  return { sync, stop, perform, prepare }
 }
