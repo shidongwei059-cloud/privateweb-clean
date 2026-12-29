@@ -6,8 +6,25 @@ import * as archive from '../rooms/archive.js'
 import * as laundry from '../rooms/laundry.js'
 import * as zero from '../rooms/zero.js'
 import * as refuge from '../rooms/refuge.js'
+import * as foyer from '../rooms/foyer.js'
+import * as cinema from '../rooms/cinema.js'
+import * as booth from '../rooms/booth.js'
+import * as wings from '../rooms/wings.js'
 
-export const rooms = { home, office, ward, wedding, archive, laundry, zero, refuge }
+export const rooms = {
+  home,
+  office,
+  ward,
+  wedding,
+  archive,
+  laundry,
+  zero,
+  refuge,
+  foyer,
+  cinema,
+  booth,
+  wings,
+}
 export const titles = {
   hall: '四楼外廊',
   home: '林家旧居',
@@ -18,6 +35,10 @@ export const titles = {
   laundry: '洗衣房',
   zero: '第零层',
   refuge: '临时病房 · 1997',
+  foyer: '售票前厅',
+  cinema: '观众厅',
+  booth: '放映间',
+  wings: '舞台后台',
 }
 export const chapters = ['雨夜归来', '旧居来电', '夜班记录', '白衣红妆', '零层回声', '最后的广播']
 export const floorRooms = ['home', 'office', 'ward', 'wedding', 'archive', 'laundry']

@@ -189,8 +189,8 @@ export function connectGame({ onLobby, onState, onMessage, onClose, onRetry } = 
     get id() {
       return id
     },
-    create({ name, mode, difficulty }) {
-      begin({ type: 'create', name, mode, difficulty })
+    create({ name, mode, difficulty, daily }) {
+      begin({ type: 'create', name, mode, difficulty, ...(daily ? { daily: true } : {}) })
     },
     join({ name, code }) {
       const key = String(code || '')

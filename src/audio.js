@@ -3,6 +3,10 @@ import { dreadRate, dreadVoice } from './actors/dread-sound.js'
 // Rain transmission, wind resonance and level, motor Hz and level,
 // reflection level, wall low-pass cutoff, then incidental noises.
 const spaces = {
+  foyer: [0.56, 321, 0.094, 53, 0.0025, 0.82, 2020, ['drip', 'paper', 'punching']],
+  cinema: [0.16, 194, 0.072, 68, 0.005, 1.64, 1850, ['seats', 'cloth', 'punching']],
+  wings: [0.33, 586, 0.047, 112, 0.003, 0.51, 970, ['cloth', 'paper', 'knock']],
+  booth: [0.12, 432, 0.083, 57, 0.013, 0.56, 1410, ['switch', 'radio', 'filmrun']],
   hall: [0.87, 216, 0.14, 91, 0.004, 0.81, 2420, ['knock', 'drip', 'lights']],
   home: [0.35, 371, 0.057, 50, 0.007, 0.41, 1090, ['tick', 'knock', 'television']],
   office: [0.23, 655, 0.051, 100, 0.009, 0.52, 1480, ['television', 'radio', 'switch']],
@@ -20,6 +24,9 @@ const threatCues = new Set(['monster', 'bride', 'lunge', 'omen', 'repel'])
 
 // Grating and threshold dimensions follow the floor geometry in src/rooms.
 function surface(room, { x = 0, z = 0 } = {}) {
+  if (room === 'foyer') return z > 3.84 ? 'damp' : 'tile'
+  if (room === 'wings' || room === 'cinema') return 'wood'
+  if (room === 'booth') return z > 2.7 ? 'tile' : 'grate'
   if (room === 'refuge') return 'water'
   if (room === 'zero') {
     if (Math.abs(Math.abs(x) - 2.239) < 0.186 && z > -12.52) return 'grate'
@@ -43,7 +50,7 @@ function surface(room, { x = 0, z = 0 } = {}) {
 export function createAudio(spatialCue) {
   let ctx, master, mix, room, noise, weather, outside, direction, veil
   let motor, machine, breeze, air, strain, wet, background, lastDetail
-  let surroundings, threats
+  let surroundings, threats, gateNoise, gatePan, gateTone
   const walls = []
   const tracking = new Set()
   const targets = new WeakMap()
@@ -127,6 +134,25 @@ export function createAudio(spatialCue) {
     return buffer
   }
 
+  // A two second loop of a 24 fps intermittent movement. Each frame has
+  // the pull-down, then the lighter register pin seating against the film.
+  function projector() {
+    const rate = 24000,
+      b = ctx.createBuffer(1, rate * 2, rate),
+      out = b.getChannelData(0)
+    for (let n = 0; n < 48; n++) {
+      const start = n * 1000 + Math.floor(random(0, 20))
+      const stress = random(0.78, 1.16) * (n % 8 === 3 ? 1.32 : 1)
+      for (let i = 0; i < 915; i++) {
+        const hd = i / rate,
+          snap = i - 307
+        const strike = (Math.sin(hd * 2940) + random(-0.9, 0.9)) * Math.exp(-i / 83)
+        const pin = snap <= 0 ? 0 : (Math.sin(snap * 0.31) + random(-0.7, 0.7)) * Math.exp(-snap / 46)
+        out[start + i] += 0.28 * stress * (strike + pin * 0.56) + random(-0.035, 0.035)
+      }
+    }
+    return b
+  }
   function ambience() {
     noise = ctx.createBuffer(1, 24000 * 4, 24000)
     const samples = noise.getChannelData(0)
@@ -160,6 +186,10 @@ export function createAudio(spatialCue) {
     machine = gain(background, 0.005)
     motor = oscillator(machine, 91, 'triangle')
     oscillator(gain(motor.frequency, 0.63), 0.317)
+    gatePan = stereo(background, 0)
+    gateTone = filter(gatePan, 'lowpass', 1530, -3)
+    gateNoise = gain(gateTone, 0)
+    loop(gateNoise, projector())
     strain = gain(background, 0)
     loop(filter(strain, 'bandpass', 105, 0.64), noise, 0.681)
     loop(filter(gain(strain, 0.19), 'bandpass', 438, 1.8), noise, 1.25)
@@ -561,7 +591,19 @@ export function createAudio(spatialCue) {
       target(weather.gain, rain, 0.26)
       target(air.gain, airLevel, 0.47)
       target(breeze.frequency, wind, 0.54)
-      target(machine.gain, drone, 0.3)
+      const cabin = state.room === 'booth',
+        auditorium = state.room === 'cinema'
+      const projecting = state.projected && (cabin || auditorium) && state.listener?.room === state.room
+      if (projecting) {
+        const { x, z, yaw } = state.listener
+        const dx = (cabin ? -1.24 : -4.75) - x,
+          dz = (cabin ? -2.56 : 9.32) - z
+        const d = Math.max(1, Math.hypot(dx, dz))
+        target(gatePan.pan, (0.89 * (dx * Math.cos(yaw) - dz * Math.sin(yaw))) / d, 0.1)
+        target(gateTone.frequency, cabin ? 5600 : 1650, 0.12)
+        target(gateNoise.gain, (cabin ? 0.24 : 0.09) / (1 + (d / 8) ** 2), 0.18)
+      } else target(gateNoise.gain, 0, 0.16)
+      target(machine.gain, drone + (projecting ? 0.006 : 0), 0.3)
       target(motor.frequency, hz, 0.34)
       target(strain.gain, 0.21 * stress, 0.23)
       target(wet.gain, reflections * factor, 0.22)
@@ -599,6 +641,17 @@ export function createAudio(spatialCue) {
   }
 
   const sustained = {
+    linenTug: 0.43,
+    linenPalm: 0.61,
+    linenMouth: 1.74,
+    linenDrop: 0.91,
+    clink: 1.24,
+    punching: 0.84,
+    seats: 1.45,
+    cloth: 1.92,
+    filmrun: 1.57,
+    tear: 0.82,
+    splice: 0.52,
     monster: 1.72,
     bride: 1.6,
     lunge: 1.07,
@@ -637,6 +690,94 @@ export function createAudio(spatialCue) {
     if (duration || name === 'step' || name === 'prints')
       quietUntil = Math.max(quietUntil, t + (duration || 0.55))
     switch (name) {
+      case 'toss':
+        burst(dest, t, 860, 0.87, 0.196, 0.011, 0.33, 2360)
+        burst(dest, t + 0.005, 1980, 1.45, 0.21, 0.003, 0.11, 482)
+        break
+      case 'clink': {
+        // Inharmonic modes of a brass ring. Bounces get closer and softer.
+        const alloy = random(0.92, 1.07)
+        for (const [d, level] of [
+          [0, 1],
+          [0.183, 0.49],
+          [0.296, 0.27],
+          [0.357, 0.12],
+        ]) {
+          const at = t + d,
+            g = gain(dest, level)
+          burst(g, at, 3240, 1.3, 0.48, 0.001, 0.065)
+          sweep(g, at, 1471 * alloy, 1459 * alloy, 0.096, 0.002, 0.57)
+          sweep(g, at, 3027 * alloy, 3023 * alloy, 0.048, 0.001, 0.376)
+          sweep(g, at, 4745 * alloy, 4759 * alloy, 0.024, 0.001, 0.215)
+        }
+        impact(dest, t, 305, 0.24)
+        break
+      }
+      case 'punching':
+        for (const delay of [0, 0.35]) {
+          latch(dest, t + delay, 1.15)
+          burst(dest, t + delay + 0.14, 3800, 2, 0.23, 0.004, 0.061, 1080)
+          sweep(dest, t + delay + 0.032, 1157, 1114, 0.046, 0.0015, 0.274)
+        }
+        break
+      case 'seats':
+        for (const d of [0, 0.32, 0.46, 0.97]) {
+          burst(dest, t + d, 304, 0.92, 0.81, 0.013, 0.49, 135)
+          sweep(dest, t + d + 0.02, 606, 246, 0.026, 0.036, 0.24, 'triangle')
+          impact(dest, t + d + 0.169, 146, 0.77)
+        }
+        break
+      case 'tear':
+        burst(dest, t, 1218, 0.83, 0.85, 0.015, 0.612, 4287)
+        for (let i = 0; i < 6; i++) burst(dest, t + i * 0.061, random(1340, 3210), 2.6, 0.5, 0.002, 0.052)
+        impact(dest, t + 0.239, 74, 0.87)
+        break
+      case 'linenTug':
+        burst(dest, t, 1380, 1.8, 0.19, 0.022, 0.31, 358)
+        burst(dest, t + 0.057, 403, 0.84, 0.36, 0.047, 0.34, 636)
+        sweep(dest, t + 0.19, 863, 819, 0.037, 0.004, 0.17)
+        break
+      case 'linenPalm':
+        impact(dest, t, 146, 1.24)
+        burst(dest, t, 490, 0.71, 0.68, 0.003, 0.269, 216)
+        // The palm reaches the cloth first and the fingertips follow.
+        for (const lag of [0.027, 0.038, 0.044, 0.081]) {
+          burst(dest, t + lag, 1700, 1.62, 0.092, 0.003, 0.123, 610)
+          sweep(dest, t + lag, 372 + lag * 6300, 940 + lag * 4900, 0.032, 0.005, 0.049)
+        }
+        break
+      case 'linenMouth': {
+        const cloth = filter(dest, 'lowpass', 1740, -0.82)
+        closeVoice('intake', pan, 0.69 * amount)
+        respiration(cloth, t + 0.11, 0.84)
+        whisper(cloth, t + 0.38, true)
+        burst(cloth, t + 0.226, 296, 3.46, 0.62, 0.094, 1.31, 144)
+        sweep(cloth, t + 0.23, 171, 77, 0.113, 0.211, 1.307, 'triangle')
+        sweep(cloth, t + 0.314, 177, 79, 0.036, 0.28, 1.27)
+        respiration(cloth, t + 0.62, 0.82)
+        break
+      }
+      case 'linenDrop':
+        scrape(gain(dest, 0.65), t, 0.56, 0.86)
+        burst(dest, t + 0.063, 1218, 0.62, 0.27, 0.155, 0.672, 373)
+        impact(dest, t + 0.49, 99, 0.72)
+        sweep(dest, t + 0.601, 469, 1438, 0.052, 0.003, 0.156)
+        break
+      case 'cloth':
+        burst(dest, t, 759, 0.685, 0.43, 0.42, 1.44, 224)
+        burst(dest, t + 0.175, 2889, 0.93, 0.21, 0.62, 1.56, 830)
+        scrape(gain(dest, 0.31), t + 0.08, 1.17, 1.34)
+        break
+      case 'filmrun':
+        latch(dest, t, 0.96)
+        burst(dest, t + 0.025, 417, 0.7, 0.51, 0.25, 1.42, 1160)
+        for (let i = 0; i < 13; i++) burst(dest, t + 0.09 + i * 0.086, 1640, 1.65, 0.27, 0.003, 0.056, 887)
+        break
+      case 'splice':
+        burst(dest, t, 955, 0.93, 0.6, 0.01, 0.342, 3302)
+        latch(dest, t + 0.13, 0.68)
+        impact(dest, t + 0.16, 288, 0.56)
+        break
       case 'procession': {
         // Wet cloth passes across the courtyard. A loose railing trembles,
         // then the trailing fabric recedes under the rain.
@@ -659,6 +800,10 @@ export function createAudio(spatialCue) {
         break
       case 'step': {
         const actor = location?.source
+        if (actor?.type === 'usher') {
+          burst(dest, t + 0.02, 1550, 1.5, 0.169, 0.006, 0.17, 4120)
+          sweep(dest, t, 229, 83, 0.052, 0.003, 0.16)
+        }
         footfall(dest, t, actor?.speed > 2.6, !actor || actor.type === 'drowned', actor)
         break
       }
@@ -668,6 +813,18 @@ export function createAudio(spatialCue) {
         break
       case 'tick':
         burst(dest, t, 2298, 2.67, 0.307, 0.001, 0.059)
+        break
+      case 'developerTray':
+        // Water rolls down one side of the enamel tray, then back.
+        burst(dest, t, 1036, 0.62, 0.126, 0.073, 0.447, 1622)
+        burst(dest, t + 0.034, 308, 0.83, 0.228, 0.094, 0.327, 664)
+        for (const [lag, hz] of [
+          [0.097, 524],
+          [0.208, 418],
+          [0.233, 761],
+          [0.275, 498],
+        ])
+          sweep(dest, t + lag, hz, hz * 1.82, 0.019, 0.002, 0.054)
         break
       case 'drip':
         sweep(dest, t, 496, 1363, 0.077, 0.004, 0.201)
@@ -775,13 +932,40 @@ export function createAudio(spatialCue) {
         }
         break
       case 'shot':
-        // Muzzle crack, low pressure front, casing and long concrete slapback.
+        // Muzzle crack, low pressure front and long concrete slapback.
         burst(dest, t, 2333, 0.54, 0.697, 0.001, 0.244, 1189)
         burst(dest, t, 667, 0.701, 1.677, 0.002, 0.411, 143)
         sweep(dest, t, 187, 45, 0.484, 0.004, 0.441)
         for (const dt of [0.091, 0.217, 0.427]) burst(dest, t + dt, 412, 0.872, 0.89 - dt, 0.016, 0.976, 109)
         burst(dest, t + 0.071, 1424, 2.61, 0.193, 0.032, 0.942, 197)
-        latch(dest, t + 0.398, 0.482)
+        break
+      case 'breech':
+        latch(dest, t, 0.86)
+        burst(dest, t + 0.021, 2743, 3.7, 0.128, 0.015, 0.192, 680)
+        break
+      case 'eject':
+        burst(dest, t, 3370, 1.8, 0.28, 0.002, 0.092, 1260)
+        sweep(dest, t + 0.015, 1753, 1563, 0.072, 0.002, 0.124)
+        // The empty cartridge lands off the left shoulder, away from the new shell.
+        for (const [lag, level] of [
+          [0.338, 0.8],
+          [0.464, 0.24],
+          [0.53, 0.1],
+        ]) {
+          burst(dest, t + lag, 2792, 2.1, level * 0.24, 0.001, 0.059)
+          sweep(dest, t + lag, 2439, 2408, level * 0.041, 0.001, 0.13)
+          sweep(dest, t + lag, 3695, 3707, level * 0.013, 0.001, 0.08)
+        }
+        break
+      case 'insert':
+        burst(dest, t, 973, 0.91, 0.183, 0.017, 0.084, 2860)
+        impact(dest, t + 0.049, 371, 0.46)
+        burst(dest, t + 0.058, 2843, 1.74, 0.18, 0.001, 0.051, 856)
+        break
+      case 'closeBreech':
+        impact(dest, t, 236, 0.63)
+        latch(dest, t, 0.91)
+        burst(dest, t + 0.065, 3403, 1.68, 0.213, 0.001, 0.062, 1240)
         break
       case 'hit':
       case 'down':

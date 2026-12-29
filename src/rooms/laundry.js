@@ -458,7 +458,7 @@ function coat(g) {
       (0.08 + 0.046 * q + pleat + d) * cos(t),
     ]
   }
-  a(sheet(52, 18, body), [0, 0, 0], 0xe6dfcc, 'linen')
+  g.part('coat', () => a(sheet(52, 18, body), [0, 0, 0], 0xe6dfcc, 'linen'))
   a(
     sheet(4, 19, (u, v) => body((u - 0.5) * 0.021, v, 0.008)),
     [0, 0, 0],

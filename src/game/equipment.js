@@ -1,3 +1,4 @@
+import { issue } from './daily.js'
 import { dist, slide } from './world.js'
 import { facing } from './actions.js'
 
@@ -52,6 +53,13 @@ function connect(s, p, e, bar) {
   e.hit = s.time
   e.strike = 0
   delete e.rush
+  if (e.type === 'usher') {
+    if (!bar) {
+      e.stun = s.time + 4.15
+      e.temper = e.light = e.frozen = 0
+    }
+    return
+  }
   if (e.type === 'bride') {
     // The veil has nothing solid under it. Only flare light can stun it.
     if (!bar) {
@@ -90,11 +98,14 @@ export function attack(s, p) {
     if (!p.ammo) return { type: 'empty' }
     p.ammo--
     p.lastFire = s.time
-    p.nextShot = s.time + (s.mode === 'challenge' ? 1.28 : s.flags.gun ? 0.94 : 1.58)
+    const variant = issue(s.daily)?.kind
+    p.nextShot =
+      s.time + (variant === 'rush' ? 0.87 : s.mode === 'challenge' ? 1.28 : s.flags.gun ? 0.94 : 1.58)
+    if (variant === 'echo') s.nextThreat = Math.min(s.nextThreat, s.time + 1.8)
     if (s.nextThreat > s.time + 6 && s.nextThreat < 1e6) s.nextThreat -= 2.1
   }
   const e = closest(s, p)
-  if (e && !(bar && e.type === 'bride')) connect(s, p, e, bar)
+  if (e && !(bar && e.type !== 'drowned')) connect(s, p, e, bar)
   return {
     type: bar ? 'swing' : 'shot',
     room: p.room,

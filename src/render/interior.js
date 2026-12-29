@@ -133,6 +133,10 @@ const fillColors = {
   zero: [0.115, 0.153, 0.169],
   refuge: [0.112, 0.168, 0.19],
   archive: [0.147, 0.136, 0.129],
+  foyer: [0.173, 0.171, 0.159],
+  cinema: [0.139, 0.14, 0.162],
+  booth: [0.144, 0.158, 0.167],
+  wings: [0.174, 0.147, 0.145],
 }
 export function interior(id, { layout, furnish }, shared, prepared, programs) {
   const scene = new T.Scene()
@@ -215,6 +219,10 @@ export function interior(id, { layout, furnish }, shared, prepared, programs) {
     scene,
     floor,
     layout,
+    geometry,
+    labels,
+    joints,
+    uniforms,
     mechanisms: mechanisms(id, geometry, joints, uniforms),
     quality(fast) {
       for (const { mesh, full, lite } of meshes) mesh.material = fast ? lite : full

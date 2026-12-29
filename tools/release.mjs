@@ -47,6 +47,7 @@ for (const name of ['src', 'tools', 'public', 'tests', 'dist']) await include(na
 for (const file of [
   'docs/FieldGuide.pdf',
   'docs/corridor.jpg',
+  'docs/foyer.jpg',
   'docs/phone.jpg',
   'index.html',
   'server.js',

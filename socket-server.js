@@ -1,3 +1,4 @@
+import { serviceDay } from './src/game/daily.js'
 import { randomBytes, randomInt } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 
@@ -7,10 +8,12 @@ const actions = new Set([
   'use',
   'solve',
   'fire',
+  'toss',
   'swap',
   'track',
   'torch',
   'heal',
+  'give',
   'ping',
   'ack',
   'choose',
@@ -112,11 +115,11 @@ const reject = (ws, text) => ws.close(4000, text)
 // WebSocket lobbies contain transport metadata only. The engine receives a
 // fresh, public copy of the roster and never sees tokens, sockets or timers.
 function lobby(room) {
-  const { code, host, phase, mode, difficulty } = room
+  const { code, host, phase, mode, difficulty, daily } = room
   const members = Object.values(room.members)
   const roster = members.map(({ id, name, ws }) => ({ id, name, offline: !ws }))
   for (const { id, ws } of members) {
-    send(ws, { type: 'lobby', lobby: { code, id, host, mode, difficulty, phase, roster } })
+    send(ws, { type: 'lobby', lobby: { code, id, host, mode, difficulty, phase, roster, daily } })
   }
 }
 
@@ -222,9 +225,10 @@ export function attachRooms(httpServer, options = {}) {
       do {
         code = Array.from({ length: 5 }, () => alphabet[randomInt(alphabet.length)]).join('')
       } while (rooms.has(code))
-      const mode = msg.mode === 'challenge' ? 'challenge' : 'story'
+      const mode = ['film', 'challenge'].includes(msg.mode) ? msg.mode : 'story'
       const difficulty = ['calm', 'normal', 'nightmare'].includes(msg.difficulty) ? msg.difficulty : 'normal'
-      room = { code, mode, difficulty, members: {}, host: '1', phase: 'lobby', state: null }
+      const daily = mode === 'challenge' && msg.daily === true ? serviceDay() : undefined
+      room = { code, mode, difficulty, daily, members: {}, host: '1', phase: 'lobby', state: null }
       rooms.set(code, room)
     } else if (msg.type === 'join') {
       const code = typeof msg.code === 'string' ? msg.code.trim().toUpperCase() : ''
@@ -276,6 +280,7 @@ export function attachRooms(httpServer, options = {}) {
       const roster = members.map(({ id, name }) => ({ id, name }))
       room.state = engine.createGame({
         seed: randomInt(2 ** 32),
+        daily: room.daily,
         mode: room.mode,
         difficulty: room.difficulty,
         roster,
@@ -317,7 +322,7 @@ export function attachRooms(httpServer, options = {}) {
       if (!action) return
       // Carry the exact sight line with a shot. A turn can land between two
       // simulation ticks, or before the send interval for continuous movement.
-      if (action.type === 'fire' && msg.action.room !== undefined) {
+      if ((action.type === 'fire' || action.type === 'toss') && msg.action.room !== undefined) {
         const player = room.state.players[p.id]
         const { yaw, pitch, room: from } = msg.action
         if (!canMove(player, from) || !Number.isFinite(yaw) || !Number.isFinite(pitch)) return

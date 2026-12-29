@@ -1,5 +1,5 @@
 // Real sockets and server clock. Only the received snapshots and public level
-// geometry guide the two players. All movement and actions go through /room.
+// geometry guide the players. All movement and actions go through /room.
 import assert from 'node:assert/strict'
 import { once, on } from 'node:events'
 import { WebSocket } from 'ws'
@@ -115,22 +115,29 @@ async function peer(host, request) {
   }
 }
 
-export async function pair(t, mode = 'story', difficulty = 'calm') {
+export function pair(t, mode = 'story', difficulty = 'calm', daily = false) {
+  return party(t, 2, mode, difficulty, daily)
+}
+
+export async function party(t, count, mode, difficulty, daily = false) {
   const { server, close } = createGameServer()
   t.after(close)
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const host = '127.0.0.1:' + server.address().port
-  const a = await peer(host, { type: 'create', name: '甲', mode, difficulty })
-  const b = await peer(host, { type: 'join', name: '乙', code: a.code })
+  const a = await peer(host, { type: 'create', name: '甲', mode, difficulty, daily })
+  const team = [a]
+  for (let slot = 1; slot < count; slot++)
+    team.push(await peer(host, { type: 'join', name: '甲乙丙丁'[slot], code: a.code }))
   a.send({ type: 'start' })
-  const [first, second] = await Promise.all([a, b].map((p) => p.see((s) => s.status === 'playing')))
-  assert.deepEqual(first, second)
+  const [first, ...rest] = await Promise.all(team.map((p) => p.see((s) => s.status === 'playing')))
+  for (const data of rest) assert.deepEqual(first, data)
+  assert.equal(Object.keys(first.players).length, count)
   assert.equal(first.team, true)
   assert.equal(first.mode, mode)
   assert.equal(first.time, 0)
   t.diagnostic(mode + ' seed ' + first.seed)
-  return [a, b]
+  return team
 }
 
 export async function openCase(t, difficulty) {

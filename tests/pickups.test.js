@@ -14,7 +14,7 @@ const footprints = {
   box: [0.44, 0.29, 0.23],
   gun: [0.36, 0.26, 0.09],
 }
-test('all 22 interior pickups have solid support and clearance at their centers and edges', () => {
+test('all 30 interior pickups have solid support and clearance at their centers and edges', () => {
   const probe = new Raycaster(new Vector3(), new Vector3(0, -1, 0))
   const material = new MeshBasicMaterial({ side: DoubleSide })
   let count = 0
@@ -56,5 +56,5 @@ test('all 22 interior pickups have solid support and clearance at their centers 
     for (const mesh of furniture) mesh.geometry.dispose()
   }
   material.dispose()
-  assert.equal(count, 22)
+  assert.equal(count, 30)
 })

@@ -1,4 +1,6 @@
 import { asPoint, chapters, entrance, layouts, locationName, titles } from '../game/world.js'
+import { filmChapters, venues } from '../game/film.js'
+import { fittings } from '../game/film-route.js'
 import { served } from '../game/banquet.js'
 import { chapter, objective, unlocked } from '../game/story.js'
 import { signalRoute } from '../game/signals.js'
@@ -25,6 +27,31 @@ const door = '<path class="plan-door" d="M-11 0h22"/><path class="plan-swing" d=
 const target = '<path class="plan-target" d="M0 -10 10 0 0 10 -10 0Z"/><circle r="3" fill="#421b0e"/>'
 
 function directory(s, p, goal) {
+  if (s.mode === 'film')
+    return venues.map((room, i) => {
+      const target = objective(s, p).room
+      const current = p.room === room
+      const done = {
+        foyer: s.flags.power,
+        cinema: s.flags.returned,
+        booth: s.flags.projected && s.flags.locker,
+        wings: s.flags.trunk && s.flags.curtain,
+      }[room]
+      return {
+        number: '0' + (i + 1),
+        name: titles[room],
+        status: current
+          ? '所在'
+          : goal && room === target
+            ? '目标'
+            : done
+              ? '查清'
+              : s.seen[room]
+                ? '已访'
+                : '未到',
+        css: current || (goal && room === target) ? 'marked' : done ? 'cleared' : '',
+      }
+    })
   return Object.entries(s.doors).map(([number, room]) => {
     const tape = s.mode === 'challenge' && s.case.challengeRooms.includes(room)
     const done =
@@ -141,7 +168,18 @@ function roomPlan(s, p, project, goal, guide) {
   let ink = rect(l, t, r - l, u - t, 'walkway') + furniture(room, project)
   ink += place(
     [214, u],
-    door + label(0, 21, room === 'zero' ? '电梯' : room === 'refuge' ? '回零层' : '回外廊'),
+    door +
+      label(
+        0,
+        21,
+        s.mode === 'film'
+          ? fittings[room].exit
+          : room === 'zero'
+            ? '电梯'
+            : room === 'refuge'
+              ? '回零层'
+              : '回外廊',
+      ),
     goal === 'exit' ? 'marked' : '',
   )
   const features =
@@ -158,7 +196,9 @@ function roomPlan(s, p, project, goal, guide) {
   const points = [
     ...(spots.hide ? [['hide', '藏身处']] : []),
     ...supplies(s, p, guide),
-    ...Object.entries(s.mode === 'story' ? features : {}),
+    ...Object.entries(s.mode === 'film' ? fittings[room] : s.mode === 'story' ? features : {}).filter(
+      ([k]) => k !== 'exit',
+    ),
   ].map(([key, name]) => {
     const [x, y] = project(asPoint(spots[key]))
     const css =
@@ -334,6 +374,8 @@ export function refreshMap(screen, s, p, guide = true) {
     const location = screen.querySelector('.paperhead small')
     if (location.textContent !== locationName(s, p.room)) location.textContent = locationName(s, p.room)
     const title = screen.querySelector('.paperhead h2')
+    if (s.mode === 'film' && title.textContent !== filmChapters[chapter(s)])
+      title.textContent = filmChapters[chapter(s)]
     if (s.mode === 'story' && title.textContent !== chapters[chapter(s)])
       title.textContent = chapters[chapter(s)]
     return

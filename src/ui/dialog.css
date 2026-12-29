@@ -1454,6 +1454,30 @@
   gap: 12px;
 }
 
+/* Align the switches with the quality selector and sliders so all eight
+   fit on a short phone, even when the menu is opened mid-investigation. */
+@media (min-width: 550px) and (max-height: 500px) and (orientation: landscape) {
+  .settings .area {
+    grid-template-columns: minmax(0, 0.94fr) minmax(239px, 1.06fr);
+    column-gap: clamp(12px, 2.3vw, 22px);
+    align-items: stretch;
+  }
+  .settings .toggle-set {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(4, 1fr);
+    gap: 8px clamp(10px, 2.1vw, 21px);
+  }
+  .settings .toggle {
+    min-height: 37px;
+    padding-inline: 0;
+    gap: 4px;
+    font-size: clamp(12px, 1.9vw, 14px);
+  }
+  .settings .toggle i {
+    flex-shrink: 0;
+  }
+}
 @media (max-height: 350px) and (orientation: landscape) {
   .dialog.settings {
     padding-block: 12px;
@@ -1465,13 +1489,158 @@
     margin-top: 7px;
   }
   .settings .toggle-set {
-    gap: 0;
+    row-gap: 4px;
   }
   .settings .toggle {
-    min-height: 26px;
+    min-height: 37px;
     padding-block: 3px;
   }
   .settings .area {
     row-gap: 4px;
+  }
+}
+@media (max-width: 549px) and (max-height: 350px) and (orientation: landscape) {
+  .settings .toggle-set {
+    gap: 0;
+  }
+  .settings .toggle {
+    min-height: 26px;
+  }
+}
+@media (min-width: 550px) and (min-height: 501px) and (max-height: 610px) and (orientation: landscape) {
+  .dialog.settings {
+    padding: 18px 26px;
+  }
+  .settings .paperhead,
+  .settings .pref-line {
+    margin-bottom: 8px;
+  }
+  .settings .foot,
+  .settings .toggle-set {
+    margin-top: 10px;
+  }
+  .settings .slider {
+    margin-block: 0;
+    padding-block: 3px;
+  }
+}
+
+/* Pocket guide reached from either the title or the pause menu. */
+.field-tips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 19px 23px;
+  margin: 0;
+}
+.field-tips > div {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.field-tips dt {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+  color: #eaca99;
+  font: 600 16px/1.55 var(--serif);
+}
+.field-tips dt .ic {
+  width: 1.2em;
+  height: 1.2em;
+}
+.field-tips dd {
+  font: 14px/1.8 var(--sans);
+  color: #dfded2;
+  margin: 5px 0 0;
+  line-break: strict;
+  text-wrap: pretty;
+}
+@media (max-width: 549px) {
+  .field-tips {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .input-guide .foot small {
+    display: none;
+  }
+  .input-guide .foot .action {
+    flex: auto;
+    padding-inline: 7px;
+  }
+}
+@media (min-width: 550px) and (orientation: landscape) and (max-height: 660px) {
+  .dialog.input-guide {
+    width: min(95vw, 810px);
+  }
+  .input-guide .control-list {
+    display: grid;
+    margin: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1.4em;
+  }
+  .field-tips {
+    gap: 10px 23px;
+  }
+  .field-tips > div {
+    padding-top: 6px;
+  }
+  .field-tips dt {
+    font-size: 15px;
+  }
+  .field-tips dd {
+    margin-top: 3px;
+    font-size: 13px;
+    line-height: 1.62;
+  }
+}
+@media (min-width: 550px) and (orientation: landscape) and (max-height: 500px) {
+  .settings .slider span {
+    flex-basis: max(5.1em, 28%);
+    white-space: nowrap;
+  }
+  .settings .slider {
+    gap: 8px;
+  }
+  .dialog.input-guide {
+    padding: 12px 20px;
+  }
+  .input-guide .paperhead {
+    margin-bottom: 7px;
+  }
+  .input-guide .foot {
+    margin-top: 9px;
+  }
+  .input-guide .control-list > div {
+    min-height: clamp(29px, 9dvh, 42px);
+    padding: 0;
+    gap: 5px;
+  }
+  .input-guide .control-list dd {
+    margin-left: 0;
+  }
+  .field-tips {
+    gap: 6px 18px;
+  }
+  .field-tips > div {
+    padding-top: 5px;
+  }
+  .field-tips dt {
+    font-size: 14px;
+    line-height: 1.32;
+  }
+  .field-tips dd {
+    font-size: clamp(12px, 1.6vw, 14px);
+    line-height: 1.43;
+  }
+}
+@media (min-width: 550px) and (orientation: landscape) and (max-height: 350px) {
+  .field-tips {
+    row-gap: 4px;
+  }
+  .field-tips > div {
+    padding-top: 4px;
+  }
+  .field-tips dd {
+    line-height: 1.36;
+    margin-top: 2px;
   }
 }

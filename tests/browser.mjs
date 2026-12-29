@@ -8,7 +8,9 @@ import { createGameServer } from '../server.js'
 import { createGame, act, step } from '../src/game/engine.js'
 import { checkpoint, saved } from '../src/game/save.js'
 import { answer, minSwitchMoves } from '../src/game/story.js'
-import { layouts } from '../src/game/world.js'
+import { screeningRoute } from './film-route.js'
+import { filmAnswer, props } from '../src/game/film.js'
+import { layouts, locationName } from '../src/game/world.js'
 import { testingPlayer } from './journey.js'
 import { witnessRoute } from './witness-route.js'
 
@@ -99,6 +101,79 @@ async function validFrame(page) {
   assert.equal(status, 0, 'the WebGL renderer must not leave failed draws in the queue')
 }
 
+async function subtitles() {
+  const page = await openPage({ touch: true, width: 568, height: 320, offline: true })
+  const tap = (k, v) => button(page, k, v).tap()
+  // Use a real 404 approach with an early ambient cue, while the opening
+  // message is still playing. Observe the layout at the moment of overlap.
+  const near = createGame({ seed: 18, difficulty: 'calm' })
+  testingPlayer(near).approach('404')
+  const g = createGame({ seed: 18, difficulty: 'calm' })
+  for (const k of ['x', 'z', 'yaw', 'pitch']) g.players[1][k] = near.players[1][k]
+  g.nextEcho = 0.04
+  checkpoint(g)
+  await page.addInitScript(({ key, state }) => localStorage.setItem(key, JSON.stringify(state)), {
+    key: store + 'journey',
+    state: saved(),
+  })
+  await page.reload()
+  await waitPage(page, 'menu')
+  await page.evaluate(() => {
+    const node = (name) => document.getElementById(name)
+    const check = () => {
+      const speech = node('voice-line')
+      const ambient = node('ambient-line')
+      if (!speech.textContent || !ambient.textContent || node('interact').hidden) return
+      const a = speech.getBoundingClientRect()
+      const b = ambient.getBoundingClientRect()
+      const controls = [...document.querySelectorAll('#status, #walk, #action-pad button, #tip')]
+      const blocked = controls.filter((el) => {
+        const rect = el.getBoundingClientRect()
+        return [a, b].some(
+          (r) => r.left < rect.right && r.right > rect.left && r.top < rect.bottom && r.bottom > rect.top,
+        )
+      })
+      window.overlap = {
+        message: speech.textContent,
+        promptGap: a.top - node('interact').getBoundingClientRect().bottom,
+        lineGap: b.top - a.bottom,
+        blocked: blocked.map((el) => el.id || el.className),
+      }
+    }
+    new MutationObserver(check).observe(node('focus-stack'), {
+      subtree: true,
+      childList: true,
+      attributes: true,
+    })
+  })
+  await tap('continue')
+  await page.waitForFunction(() => !!window.overlap)
+  const check = await page.evaluate(() => window.overlap)
+  assert.match(check.message, /信号弹/)
+  assert.ok(check.promptGap >= 4 && check.lineGap >= 0, JSON.stringify(check))
+  assert.deepEqual(check.blocked, [])
+  await shot(page, 'voices-and-steps')
+  await tap('pause')
+  await tap('options')
+  await tap('toggle', 'caption')
+  const state = (v) => button(page, 'toggle', v).getAttribute('aria-pressed')
+  assert.equal(await state('dialogue'), 'true')
+  assert.equal(await state('caption'), 'false')
+  await tap('toggle', 'dialogue')
+  await tap('toggle', 'caption')
+  assert.equal(await state('dialogue'), 'false')
+  assert.equal(await state('caption'), 'true')
+  await page.reload()
+  await waitPage(page, 'menu')
+  await tap('options')
+  assert.equal(await state('dialogue'), 'false')
+  assert.equal(await state('caption'), 'true')
+  await page.close()
+  console.log(
+    'PASS simultaneous speech, environment and 404 prompt at 568x320, two persisted subtitle settings',
+  )
+}
+
 async function firstLoadout(touch) {
   const page = await openPage({ touch, offline: true })
   const key = (k) => page.keyboard.press(k)
@@ -109,7 +184,7 @@ async function firstLoadout(touch) {
   await hit('start')
   await waitPage(page, 'play')
   await wait('03')
-  assert.ok(await page.locator('#pistol').isVisible())
+  await page.locator('#view[data-weapon="gun"]').waitFor()
   assert.ok(await page.locator('#ammo').isVisible())
   const attack = () => (touch ? page.locator('.fire-btn').tap() : key('Space'))
   await attack()
@@ -117,7 +192,7 @@ async function firstLoadout(touch) {
   if (touch) await page.locator('#ammo').tap()
   else await key('q')
   await wait('撬棍')
-  assert.equal(await page.locator('#pistol').isVisible(), false)
+  await page.locator('#view[data-weapon="bar"]').waitFor()
   await page.waitForTimeout(740)
   await shot(page, touch ? 'gear-phone' : 'gear-desktop')
   await page.evaluate(() => {
@@ -249,6 +324,22 @@ async function scenes() {
   }
   await tap('moreScenes')
   await button(page, 'encounter', 'photo').waitFor()
+  await tap('filmScenes')
+  for (const name of ['breaker', 'mirror', 'splicer', 'matinee', 'usher']) {
+    await tap('encounter', name)
+    await tap('enter')
+    await waitPage(page, 'play')
+    if (name === 'usher') await tap('toss')
+    await shot(page, 'trial-' + name)
+    await validFrame(page)
+    await tap('pause')
+    await tap('return')
+    await waitPage(page, 'menu')
+  }
+  await tap('filmScenes')
+  await button(page, 'encounter', 'refuge').waitFor()
+  await tap('moreScenes')
+  await button(page, 'encounter', 'photo').waitFor()
   const read = (k) => page.evaluate((key) => localStorage.getItem(key), k)
   assert.equal(await read(store + 'journey'), 'untouched')
   assert.equal(await read(store + 'preferences'), 'untouched')
@@ -362,12 +453,250 @@ async function testimony() {
   console.log('PASS returning to the console, three endings / one campaign')
 }
 
+async function cinema() {
+  const page = await openPage({ touch: true, offline: true })
+  const tap = (key, value) => button(page, key, value).tap()
+  const part = (key, value) =>
+    page
+      .locator('button[data-part="' + key + '"]' + (value != null ? '[data-index="' + value + '"]' : ''))
+      .first()
+      .tap()
+  const reel = {}
+  screeningRoute(523, {
+    inspect: (id, g) => {
+      if (g.status !== 'playing') return
+      checkpoint(g)
+      reel[id] = saved('film')
+    },
+  })
+  await tap('film')
+  await shot(page, 'second-intro')
+  await tap('start')
+  await waitPage(page, 'play')
+  await page.locator('#bullets').filter({ hasText: '03' }).waitFor()
+  await tap('toss')
+  await page.locator('.toss-btn.waiting').waitFor()
+  await tap('pause')
+  await tap('leave')
+  await waitPage(page, 'menu')
+  await tap('film')
+  await tap('start')
+  await waitPage(page, 'confirmRestart')
+  await tap('saveFiles')
+  assert.ok(await button(page, 'exportSave', 'film').isEnabled())
+  await tap('back')
+  await tap('back')
+  await tap('back')
+  await waitPage(page, 'menu')
+  for (const id of ['breaker', 'mirror', 'trunk', 'locker', 'splicer', 'exit']) {
+    const s = reel['at-' + id]
+    await page.evaluate(({ key, s }) => localStorage.setItem(key, JSON.stringify(s)), {
+      key: store + 'print',
+      s,
+    })
+    await tap('continue')
+    await waitPage(page, 'play')
+    await page
+      .locator('#room')
+      .filter({ hasText: locationName(s, s.players[1].room) })
+      .waitFor()
+    await page.locator('#interact:visible').tap()
+    if (id === 'exit') {
+      await waitPage(page, 'choice')
+      await tap('ending', 'floodlight')
+      await waitPage(page, 'ending')
+      await shot(page, 'second-ending')
+      await tap('revisit')
+      await waitPage(page, 'choice')
+      await tap('ending', 'keepsake')
+      await waitPage(page, 'ending')
+      await tap('return')
+      await waitPage(page, 'menu')
+      break
+    }
+    await waitPage(page, 'mechanism')
+    await shot(page, 'bench-' + id)
+    const answer = filmAnswer(s, id)
+    switch (id) {
+      case 'breaker':
+        await part('submit')
+        for (const [slot, n] of [...answer].entries())
+          for (let i = 0; i < Math.min(+n, 10 - n); i++) await part(+n < 6 ? 'up' : 'down', slot)
+        break
+      case 'trunk':
+        for (const n of answer) await part('stud', props.indexOf(n))
+        break
+      case 'locker':
+        for (const n of answer.split(',')) await part('hole', n)
+        break
+      case 'splicer': {
+        const cells = [...s.case.reels]
+        for (let i = 0; i < 3; i++) {
+          const j = cells.findIndex((k) => k % 3 === i)
+          if (i !== j) {
+            await part('cell', i)
+            await part('cell', j)
+            ;[cells[i], cells[j]] = [cells[j], cells[i]]
+          }
+          if (cells[i] > 2) await part('turn', i)
+        }
+        break
+      }
+      case 'mirror':
+        await part('reset')
+        await page.waitForTimeout(2010)
+        break
+    }
+    await part('submit')
+    await waitPage(page, 'read')
+    await page.locator('.evidence footer [data-cmd=back]').tap()
+    await waitPage(page, 'play')
+    await validFrame(page)
+    await tap('pause')
+    await tap('leave')
+    await waitPage(page, 'menu')
+    console.log('PASS second chapter', id)
+  }
+  const records = await page.evaluate((k) => JSON.parse(localStorage.getItem(k + 'records')), store)
+  assert.equal(records.victories, 1)
+  assert.deepEqual(records.endings, ['floodlight', 'keepsake'])
+  await tap('records')
+  await tap('memory', 'keepsake')
+  await waitPage(page, 'memory')
+  await tap('back')
+  await tap('back')
+  await waitPage(page, 'menu')
+  await validFrame(page)
+  await page.close()
+  console.log('PASS second chapter touch, save confirmation, five puzzles, both endings, revisit, memory shelf')
+}
+
+async function dailyChallenge() {
+  const page = await openPage({ touch: true, offline: true, width: 568, height: 320 })
+  const tap = (key, value) => button(page, key, value).tap()
+  await tap('challenge')
+  await tap('challengeSet', 'daily')
+  const headline = await page.locator('.day-stamp b').innerText()
+  await shot(page, 'daily-intro')
+  await tap('start')
+  await waitPage(page, 'play')
+  await page.locator('#counter').filter({ hasText: '0 / 5' }).waitFor()
+  await tap('toss')
+  await page.locator('.toss-btn.waiting').waitFor()
+  await shot(page, 'daily-play')
+  await tap('pause')
+  await waitPage(page, 'pause')
+  assert.equal(await page.locator('.day-stamp b').innerText(), headline)
+  await tap('leave')
+  await tap('quit')
+  await waitPage(page, 'menu')
+  assert.equal(await button(page, 'continue').count(), 0)
+  await validFrame(page)
+  await page.close()
+  console.log('PASS daily challenge at 568x320, gesture, HUD and date continuity')
+}
+
+async function darkroom() {
+  const page = await openPage({ touch: true, offline: true, width: 667, height: 375 })
+  const tap = (k, v) => button(page, k, v).tap()
+  const book = { endings: ['loop', 'escape'], victories: 2, times: { 'challenge-calm': 127 } }
+  const setBook = () =>
+    page.evaluate(({ key, b }) => localStorage.setItem(key, JSON.stringify(b)), {
+      key: store + 'records',
+      b: book,
+    })
+  await setBook()
+  await tap('records')
+  assert.equal(await button(page, 'darkroom').isEnabled(), false)
+  await tap('back')
+  book.endings.push('keepsake')
+  book.victories++
+  await setBook()
+  await tap('records')
+  const tool = (key) => page.locator('dialog [data-print="' + key + '"]:visible').first()
+  const press = (key) => tool(key).tap()
+  const phase = (name) => page.locator('dialog[open][data-stage="' + name + '"]').waitFor()
+  await tap('darkroom')
+  await phase('focus')
+  await shot(page, 'lab-focus')
+  assert.equal(await tool('expose').isDisabled(), true)
+  await press('focus')
+  await press('expose')
+  await phase('wet')
+  for (let i = 0; i < 3; i++) await press('rock')
+  await shot(page, 'lab-wet')
+  await press('auto')
+  await phase('front')
+  await shot(page, 'lab-photo')
+  for (const id of ['soda', 'nurse', 'worker', 'star']) {
+    await press(id)
+    assert.equal(await tool(id).getAttribute('aria-pressed'), 'true')
+  }
+  await press('flip')
+  await phase('back')
+  await shot(page, 'lab-message')
+  await press('hear')
+  await page.locator('.print-work [data-print=close]').tap()
+  await waitPage(page, 'records')
+  assert.deepEqual(JSON.parse(await page.evaluate((k) => localStorage.getItem(k), store + 'records')), {
+    ...book,
+    photo: true,
+  })
+  await tap('darkroom')
+  await phase('front')
+  await press('again')
+  await phase('focus')
+  await page.locator('.focus-dial input').evaluate((e) => {
+    e.value = '66'
+    e.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await press('expose')
+  await phase('wet')
+  const r = await page.locator('.print-tray').boundingBox()
+  await page.mouse.move(r.x + r.width * 0.18, r.y + r.height * 0.56)
+  await page.mouse.down()
+  for (let i = 0; i < 6; i++)
+    await page.mouse.move(r.x + r.width * (i % 2 ? 0.17 : 0.83), r.y + r.height * 0.56, { steps: 5 })
+  await page.mouse.up()
+  await phase('front')
+  await page.keyboard.press('Escape')
+  await page.locator('dialog.darkroom').waitFor({ state: 'detached' })
+  await validFrame(page)
+  await page.close()
+  console.log(
+    'PASS two-chapter photo, darkroom tray gestures and accessible controls, reverse side and persistent archive',
+  )
+}
+
 async function encounters() {
   const page = await openPage({ touch: true, offline: true, trial: true })
   const tap = (key, value) => button(page, key, value).tap()
+  const original = page.viewportSize()
+  for (const [width, height] of [
+    [568, 320],
+    [812, 282],
+    [320, 568],
+    [375, 667],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const [gap, inside, clear] = await page.evaluate(() => {
+      const rect = (q) => document.querySelector(q).getBoundingClientRect()
+      const last = rect('.main-actions button:last-child')
+      const title = rect('.mast img'),
+        tools = rect('.sys')
+      const footer = rect('.title-bottom')
+      return [
+        footer.top - last.bottom,
+        footer.left >= 0 && footer.right <= innerWidth && footer.bottom <= innerHeight,
+        title.right <= tools.left || title.top >= tools.bottom,
+      ]
+    })
+    assert.ok(gap > 1 && inside && clear, JSON.stringify({ width, height, gap, inside, clear }))
+  }
+  await page.setViewportSize(original)
   await shot(page, 'trial-menu')
-  assert.equal(await page.locator('button[data-cmd=encounter]').count(), 4)
-  for (const name of ['photo', 'curtain', 'veil', 'chase']) {
+  assert.equal(await page.locator('button[data-cmd=encounter]').count(), 5)
+  for (const name of ['photo', 'curtain', 'linen', 'veil', 'chase']) {
     await tap('encounter', name)
     await waitPage(page, 'encounter')
     if (name === 'photo') {
@@ -384,7 +713,15 @@ async function encounters() {
       await waitPage(page, 'read')
       await page.locator('.evidence footer button').tap()
     }
-    if (name === 'chase') {
+    if (name === 'linen') {
+      await page.locator('#interact:visible').filter({ hasText: '缝在里面' }).tap()
+      await waitPage(page, 'read')
+      await page.locator('.evidence footer button').tap()
+      await waitPage(page, 'play')
+      await page.waitForTimeout(2050)
+      await shot(page, 'trial-linen')
+      assert.equal(await page.locator('#hp').innerText(), '100')
+    } else if (name === 'chase') {
       await page.waitForFunction(() => Number(document.getElementById('hp').textContent) < 100)
     } else {
       const reveal = page.locator('#game.startled')
@@ -729,6 +1066,28 @@ async function transfer() {
   const download = await item
   assert.match(download.suggestedFilename(), /^FloorZero-.*\.json$/)
   const bytes = await readFile(await download.path())
+  const movie = createGame({ seed: 317, mode: 'film', difficulty: 'calm' })
+  checkpoint(movie)
+  await a.evaluate(
+    ({ store, s }) => {
+      localStorage.setItem(store + 'print', JSON.stringify(s))
+      localStorage.setItem(
+        store + 'records',
+        JSON.stringify({
+          victories: 4,
+          endings: ['dawn', 'floodlight'],
+          times: { 'film-calm': 82 },
+          photo: true,
+        }),
+      )
+    },
+    { store, s: saved('film') },
+  )
+  const all = a.waitForEvent('download')
+  await click(a, 'exportCollection')
+  const pack = await all
+  const collection = await readFile(await pack.path())
+  assert.match(pack.suggestedFilename(), /^FloorZero-All-/)
   await a.close()
   const b = await openPage({ touch: true, width: 667, height: 320 })
   await click(b, 'records')
@@ -764,6 +1123,28 @@ async function transfer() {
   await click(b, 'journalTab', 'evidence')
   await click(b, 'review', 'home-omen')
   assert.equal(await b.locator('.cctv img').getAttribute('src'), savedFrame)
+  await click(b, 'back')
+  await click(b, 'resume')
+  await click(b, 'pause')
+  await click(b, 'leave')
+  await waitPage(b, 'menu')
+  await click(b, 'records')
+  await click(b, 'saveFiles')
+  await importAs(collection)
+  await waitPage(b, 'confirmCollection')
+  assert.equal(await b.locator('[name=copyCase][value=story]').isChecked(), false)
+  assert.equal(await b.locator('[name=copyCase][value=film]').isChecked(), true)
+  await shot(b, 'import-bundle')
+  await click(b, 'applyCollection')
+  await waitPage(b, 'records')
+  assert.equal(await button(b, 'darkroom').isDisabled(), false)
+  const restoredBoth = await b.evaluate(
+    (store) => ['journey', 'print', 'records'].map((k) => JSON.parse(localStorage.getItem(store + k))),
+    store,
+  )
+  assert.equal(restoredBoth[0].videoFrame, savedFrame)
+  assert.equal(restoredBoth[1].seed, 317)
+  assert.equal(restoredBoth[2].victories, 4)
   await b.close()
   console.log('PASS portable offline save, validation, confirmation, mobile import and saved TV evidence')
 }
@@ -772,10 +1153,38 @@ async function thumbControl() {
   const cdp = await page.context().newCDPSession(page)
   const send = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
   const tap = (op, value) => button(page, op, value).tap()
+  await tap('film')
+  await waitPage(page, 'film')
+  const intro = await page.locator('.intro.film .area').evaluate((el) => ({
+    overflow: Math.max(el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth),
+    quote: el.querySelector('blockquote').getBoundingClientRect().bottom,
+    bottom: el.getBoundingClientRect().bottom,
+  }))
+  assert.ok(intro.overflow <= 1 && intro.quote <= intro.bottom + 1, JSON.stringify(intro))
+  await shot(page, 'phone-film-intro')
+  await tap('back')
   await tap('options')
   await tap('toggle', 'frights')
   await tap('toggle', 'swapStick')
+  const options = await page.locator('.settings .area').evaluate((el) => ({
+    overflow: Math.max(el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth),
+    switches: [...el.querySelectorAll('.toggle')].map((b) => [b.clientHeight, b.scrollWidth - b.clientWidth]),
+  }))
+  assert.equal(options.switches.length, 8)
+  assert.ok(
+    options.overflow <= 1 && options.switches.every(([h, w]) => h >= 34 && w <= 1),
+    JSON.stringify(options),
+  )
   await shot(page, 'phone-compact-options')
+  await tap('back')
+  await tap('controls')
+  await page.locator('.control-list').filter({ hasText: '递交补给' }).waitFor()
+  await shot(page, 'phone-controls')
+  await tap('tactics')
+  await page.locator('.field-tips').filter({ hasText: '引座员' }).waitFor()
+  await shot(page, 'phone-tactics')
+  await tap('back')
+  await waitPage(page, 'controls')
   await tap('back')
   await tap('story')
   await tap('start')
@@ -818,18 +1227,41 @@ async function thumbControl() {
   )
 }
 
-async function sharedPhoto(a, b) {
+async function sharedPhoto(a, b, position) {
   // Both players stand at the very same table. Let the observer watch
   // throughout the event, including while the first player is reading.
-  for (const page of [a, b]) {
+  const before = new Map()
+  for (const [id, page] of [
+    ['1', a],
+    ['2', b],
+  ]) {
     await page.bringToFront()
-    // The server walks while the player holds W, even if the renderer
-    // stalls. Start timing only after Chromium has delivered the key-down.
-    await page.keyboard.down('w')
-    await page.waitForTimeout(940)
-    await page.keyboard.up('w')
-    await page.locator('#interact:visible').filter({ hasText: '进入 404' }).tap({ timeout: 10000 })
+    // Walk toward the near side of the open gate. A busy renderer can
+    // acknowledge the press after the player has already passed the door.
+    // Use only the shared positions and real input, including to back up.
+    const door = page.locator('#interact:visible').filter({ hasText: '进入 404' })
+    const near = layouts.hall.spots[404][2] + 0.85
+    for (let k = 0; k < 8 && !(await door.isVisible()); k++) {
+      const p = position(id)
+      assert.equal(p?.room, 'hall')
+      const delta = p.z - near
+      if (Math.abs(delta) > 0.48) {
+        const key = delta > 0 ? 'w' : 's'
+        const hold = Math.min(940, Math.round(Math.abs(delta) * 500))
+        await Promise.all([
+          page.keyboard.down(key),
+          page.waitForTimeout(hold).then(() => page.keyboard.up(key)),
+        ])
+      }
+      await door.waitFor({ timeout: 1800 }).catch(() => {})
+    }
+    await door.tap({ timeout: 10000 })
     await page.locator('#interact:visible').filter({ hasText: '全家福' }).waitFor()
+    // The corridor is live even while the second client is reconnecting.
+    // Only health lost during the apparition would be a regression.
+    const hp = Number(await page.locator('#hp').innerText())
+    assert.ok(hp > 0 && hp <= 100)
+    before.set(page, hp)
   }
   await b.evaluate(() => {
     const root = document.querySelector('#game')
@@ -849,13 +1281,20 @@ async function sharedPhoto(a, b) {
   await b.getByText('校准墙上的挂钟', { exact: true }).first().waitFor()
   assert.equal(await b.evaluate(() => window.witnessed), false, 'the apparition is private')
   for (const page of [a, b]) {
-    assert.equal(await page.locator('#hp').textContent(), '100')
+    assert.equal(Number(await page.locator('#hp').textContent()), before.get(page))
     await validFrame(page)
   }
 }
 
 async function coop() {
   const a = await openPage({ touch: true })
+  let players
+  a.on('websocket', (socket) => {
+    socket.on('framereceived', ({ payload }) => {
+      const packet = JSON.parse(payload)
+      if (packet.type === 'state') players = packet.state.players
+    })
+  })
   // Interrupt the real second transport, including the first few retries.
   // Never synthesize a ticket, a server response or an in-game snapshot.
   let drop,
@@ -898,6 +1337,15 @@ async function coop() {
   await a.locator('#teamList').getByText('晚风').waitFor()
   await b.locator('#teamList').getByText('木棉').waitFor()
   await shot(b, 'team-game')
+  await click(b, 'journal')
+  await click(b, 'journalTab', 'kit')
+  await shot(b, 'team-supply')
+  await click(b, 'give', '1/ammo')
+  await a.locator('#bullets').filter({ hasText: '04' }).waitFor()
+  await b.locator('.loadout strong').filter({ hasText: '2 发' }).waitFor()
+  await b.locator('.kit-peer .kit-reserve i').first().filter({ hasText: '4' }).waitFor()
+  await click(b, 'resume')
+  await waitPage(b, 'play')
   await click(a, 'ping')
   await b.locator('#notice').filter({ hasText: '木棉 示意集合' }).waitFor()
   await click(b, 'journal')
@@ -928,7 +1376,7 @@ async function coop() {
   await click(b, 'joinRoom')
   await waitPage(b, 'play')
   await b.locator('#teamList').getByText('木棉').waitFor()
-  await sharedPhoto(a, b)
+  await sharedPhoto(a, b, (id) => players?.[id])
   await click(a, 'pause')
   await click(a, 'leave')
   await click(a, 'quit')
@@ -944,6 +1392,10 @@ async function coop() {
   )
 }
 try {
+  if (test('cinema')) await cinema()
+  if (test('daily')) await dailyChallenge()
+  if (test('darkroom')) await darkroom()
+  if (test('subtitles')) await subtitles()
   if (test('gear')) {
     await firstLoadout(false)
     await firstLoadout(true)

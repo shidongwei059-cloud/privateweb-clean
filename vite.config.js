@@ -29,7 +29,7 @@ export default defineConfig(async ({ mode }) => ({
     {
       name: 'floor-zero-homescreen',
       transformIndexHtml(html) {
-        if (mode === 'encounters') return html.replace('<title>第零层 · 雨夜筒子楼', '<title>第零层 · 试胆')
+        if (mode === 'encounters') return html.replace('<title>第零层 · 南纺旧事', '<title>第零层 · 试胆')
         if (mode === 'offline') return
         return [
           { tag: 'link', attrs: { rel: 'manifest', href: './assets/game.webmanifest' }, injectTo: 'head' },

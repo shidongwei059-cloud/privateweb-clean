@@ -1,0 +1,553 @@
+/* The same counterfoil, punched stubs and spliced frames follow the player
+   from the prologue to the archive. Never hide the marks on short screens. */
+.last-ticket {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.35fr 1fr;
+  width: min(100%, 22em);
+  margin: 0.55em auto 1.48em;
+  padding: 0.58em;
+  font: 600 clamp(12px, 1.09vw, 16px)/1.4 var(--serif);
+  color: #8a301f;
+  text-shadow: none;
+  text-align: center;
+  white-space: nowrap;
+  background:
+    linear-gradient(
+      111deg,
+      #8a3e1b55,
+      transparent 9%,
+      #770e001c 18%,
+      transparent 48.7%,
+      #5c341743 49.2%,
+      #fff3c94c 50.2%,
+      transparent 51%
+    ),
+    repeating-linear-gradient(48deg, #8e280e15 0 1px, transparent 1px 4px), #e3c78e;
+  box-shadow:
+    0 0.36em 0.7em #14070078,
+    inset 0 0 1.3em #934b2380;
+  transform: rotate(-2.5deg);
+  letter-spacing: 0.02em;
+  mask:
+    radial-gradient(circle at left, transparent 0.22em, #000 0.25em) 0 0/100% 0.84em repeat-y,
+    radial-gradient(circle at right, transparent 0.22em, #000 0.25em) 0 0/100% 0.84em repeat-y;
+  mask-composite: intersect;
+}
+.last-ticket > div {
+  display: grid;
+  gap: 0.13em;
+  align-content: space-evenly;
+  border: 3px double;
+  padding: 0.42em 0.24em;
+}
+.last-ticket .ticket-main {
+  border-right: 1px dashed;
+}
+.last-ticket .admit {
+  border-left: 0;
+}
+.last-ticket small,
+.last-ticket span {
+  font: inherit;
+  font-size: 0.84em;
+}
+.last-ticket strong {
+  font: bold 1.85em/1.26 var(--serif);
+  letter-spacing: 0.18em;
+  text-indent: 0.18em;
+}
+.last-ticket .admit b {
+  font: 700 1.12em var(--serif);
+}
+.last-ticket .admit span {
+  font: 700 0.87em monospace;
+}
+.mini-ticket {
+  font-size: clamp(11px, 1vw, 14px);
+  margin-bottom: 1.16em;
+}
+.evidence .mini-ticket {
+  transform: rotate(1.6deg);
+}
+.pair,
+.three-frames,
+.ink-props {
+  display: flex;
+  gap: 0.8em;
+  align-items: center;
+  justify-content: center;
+}
+.punch-card {
+  flex: 1;
+  color: #70301f;
+  text-shadow: none;
+  text-align: center;
+  font: 600 clamp(12px, 1.08vw, 16px)/1.32 var(--serif);
+  letter-spacing: 0.12em;
+  padding: 0.56em 0.68em 0.72em;
+  background: linear-gradient(100deg, #b5885e, transparent 31%, #8e372832), #edd39c;
+  outline: 1px solid #78381da6;
+  outline-offset: -0.32em;
+  box-shadow: 0 0.25em 0.6em #0a030060;
+}
+.punch-card small {
+  font: inherit;
+}
+.punch-card > div {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.32em 0.16em;
+  margin-top: 0.34em;
+}
+.punch-card i {
+  display: block;
+  justify-self: center;
+  width: 70%;
+  max-width: 1.24em;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #904d35;
+}
+.punch-card i.open {
+  background: #140f0c;
+  box-shadow:
+    0 1px 0 #fff9c9,
+    0 -1px 0 #6f3419;
+}
+.evidence .pair {
+  max-width: 18em;
+  transform: rotate(-1.8deg);
+  margin: 0 auto 1.25em;
+}
+.evidence .pair > div:last-child {
+  transform: rotate(4.5deg) translateY(0.3em);
+}
+.film-cell {
+  display: block;
+  position: relative;
+  padding: 8% 2.8%;
+  background: #17130e;
+  border: 1px solid #1e1c15;
+  box-shadow: 0 0.24em 0.62em #15090485;
+}
+.film-cell:before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3%;
+  right: 3%;
+  background:
+    repeating-linear-gradient(90deg, #e6d6ae 0% 5.4%, transparent 5.4% 10.5%) top left / 100% 6% no-repeat,
+    repeating-linear-gradient(90deg, #e6d6ae 0% 5.4%, transparent 5.4% 10.5%) bottom left / 100% 6% no-repeat;
+  mask: linear-gradient(transparent 2%, #000 2% 98%, transparent 98%);
+}
+.reel-picture {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.written section > .film-cell {
+  width: min(60%, 13em);
+  margin: 0 auto 1em;
+  padding: 1em 0.45em;
+  transform: rotate(-3deg);
+}
+.three-frames {
+  margin: 0.5em 0 1.5em;
+  gap: 0;
+  transform: rotate(-2deg);
+}
+.three-frames .film-cell {
+  padding: 2.5% 0.65%;
+  width: 33.3%;
+}
+.mini-playbill {
+  display: grid;
+  grid-template-columns: 56% auto;
+  align-items: center;
+  background: #994733;
+  color: #efce91;
+  text-align: center;
+  width: min(100%, 19em);
+  margin: 0.4em auto 1.5em;
+  padding: 0.5em;
+  outline: 1px solid #eace8e;
+  outline-offset: -4px;
+  box-shadow: 0 0.2em 0.5em #23120994;
+  font: 600 1em/1.52 var(--serif);
+  transform: rotate(1.46deg);
+}
+.mini-playbill .reel-picture {
+  grid-row: span 2;
+}
+.mini-playbill span {
+  font-size: 1.22em;
+  align-self: end;
+}
+.mini-playbill small {
+  align-self: start;
+}
+.ink-props {
+  margin: 0 auto 1em;
+}
+.ink-props svg {
+  width: 20%;
+  max-width: 5.5em;
+}
+.ticket-fish {
+  display: block;
+  width: 33%;
+  margin: 0.35em auto 1.45em;
+  transform: rotate(-15deg);
+  filter: drop-shadow(3px 5px 3px #2009004d);
+}
+.floodlight .last-photo i,
+.keepsake .last-photo i {
+  display: none;
+}
+.floodlight .last-photo {
+  background: radial-gradient(ellipse at 90% 43%, #ffe9b0, #ac7b57 17%, #573b30 33%, #13181a 67%);
+}
+.keepsake .last-photo {
+  background: radial-gradient(ellipse at 84% 40%, #6e8378, #28383c 32%, #070d0f 70%);
+}
+.final-reel {
+  width: min(37vw, 55dvh);
+  position: absolute;
+  right: 6vw;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: -1;
+  pointer-events: none;
+  filter: drop-shadow(8px 24px 20px #02030396);
+  animation: fadeIn 2.8s ease-out;
+}
+.final-reel .film-cell {
+  width: 83%;
+  padding: 6.7% 2.12%;
+  margin-left: auto;
+  transform: rotate(11deg);
+}
+.final-reel .film-cell:nth-child(2) {
+  transform: rotate(-14deg);
+  margin: -17% auto 0 0;
+}
+.final-reel .ticket-fish {
+  position: absolute;
+  width: 57%;
+  bottom: -11%;
+  right: -5%;
+  transform: rotate(22deg);
+}
+.epilogue .foot,
+.intro .foot {
+  flex-wrap: wrap;
+}
+.epilogue .next-film {
+  color: #efd19d;
+}
+.intro .departure {
+  gap: 0.65em 1.2em;
+}
+.intro .departure span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38em;
+  white-space: nowrap;
+}
+.title-bottom [data-cmd='filmScenes'] {
+  color: #f4cb97;
+}
+@media (orientation: landscape) and (max-width: 950px) {
+  .intro .departure {
+    display: grid;
+    grid-template-columns: max-content auto;
+    gap: 0.46em 1.32em;
+  }
+  .title-bottom:has([data-cmd='filmScenes']) + .listen {
+    display: none;
+  }
+}
+@media (max-width: 458px) {
+  .title-bottom:has([data-cmd='filmScenes']) {
+    left: 50%;
+    transform: translateX(-50%);
+    gap: 1.6vw;
+  }
+  .title-bottom:has([data-cmd='filmScenes']) button .ic {
+    display: none;
+  }
+  .intro .departure {
+    gap: 0.74em 1.2em;
+    display: grid;
+    grid-template-columns: max-content auto;
+  }
+}
+@media (max-height: 570px) {
+  .intro.film .last-ticket {
+    font-size: 11px;
+    margin-block: 0.12em 0.85em;
+  }
+  .epilogue .foot {
+    gap: 6px;
+  }
+  .epilogue .foot .action {
+    padding-inline: 10px;
+  }
+}
+/* Give the last line of the prologue a full-width row below the ticket
+   and the starting gear on short screens. The dialogue can still reflow
+   and scroll when text is enlarged. */
+@media (orientation: landscape) and (max-height: 384px) {
+  .dialog.intro.film {
+    padding-block: clamp(10px, 3.2dvh, 15px);
+  }
+  .intro.film .paperhead {
+    margin-bottom: 6px;
+  }
+  .intro.film .area {
+    row-gap: clamp(2px, calc(6dvh - 15px), 6px);
+    align-content: start;
+  }
+  .intro.film .prose {
+    display: contents;
+    line-height: 1.45;
+  }
+  .intro.film .last-ticket {
+    font-size: clamp(10px, 3.1dvh, 11px);
+    margin-block: 0.3em 0.34em;
+  }
+  .intro.film .prose p {
+    margin-block: 0;
+  }
+  .intro.film .area > div:last-child {
+    grid-column: 2;
+    grid-row: 1 / 4;
+  }
+  .intro.film .prose blockquote {
+    grid-column: 1 / -1;
+    line-height: 1.45;
+    padding: 0.24em 0.64em;
+    margin: 0.07em 0 0;
+  }
+  .intro.film .select-block p {
+    margin-top: 0.45em;
+    line-height: 1.45;
+  }
+  .intro.film .foot {
+    margin-top: 8px;
+  }
+}
+@media (orientation: landscape) and (max-height: 310px) {
+  .intro.film .select-block small {
+    margin-bottom: 4px;
+  }
+  .intro.film .departure {
+    margin-top: 5px;
+    row-gap: 2px;
+  }
+  .intro.film .prose blockquote {
+    padding-block: 0.15em;
+  }
+  .intro.film .last-ticket > div {
+    padding-block: 0.12em;
+  }
+  .intro.film .paperhead {
+    margin-bottom: 3px;
+  }
+  .intro.film .foot {
+    margin-top: 5px;
+  }
+}
+@media (orientation: landscape) and (max-height: 288px) {
+  .dialog.intro.film {
+    padding-block: 7px;
+  }
+  .intro.film .area {
+    padding-block: 0;
+  }
+  .intro.film .last-ticket {
+    line-height: 1.15;
+    margin-block: 0.1em;
+    padding-block: 0.3em;
+  }
+  .intro.film .last-ticket strong {
+    font-size: 1.64em;
+  }
+  .intro.film .prose {
+    line-height: 1.37;
+  }
+  .intro.film .prose blockquote {
+    margin-top: 0;
+    padding-block: 0;
+    line-height: 1.32;
+  }
+  .intro.film .select-block small {
+    font-size: 12px;
+    line-height: 1;
+  }
+  .intro.film .select-block p {
+    margin-top: 0.26em;
+    line-height: 1.33;
+  }
+}
+@media (max-width: 800px), (orientation: portrait) {
+  .final-reel {
+    opacity: 0.5;
+    right: 1vw;
+  }
+}
+@media (orientation: portrait) {
+  .final-reel {
+    opacity: 0.19;
+    width: 76vw;
+    right: 1vw;
+    top: 48%;
+  }
+  .last-ticket {
+    font-size: clamp(10px, 3.4vw, 14px);
+  }
+}
+
+.challenge-tabs {
+  margin-block: 0.78em;
+}
+.challenge-tabs .choices button {
+  font-size: 15px;
+  letter-spacing: 0.09em;
+}
+.day-stamp {
+  border-inline-start: 2px solid #c49c64;
+  padding: 0.62em 1em;
+  margin-top: 0.88em;
+  background: linear-gradient(100deg, #56472966, transparent);
+  letter-spacing: 0.05em;
+  color: var(--paper);
+  font: 500 14px/1.72 var(--serif);
+}
+.day-stamp b {
+  color: var(--gold);
+  letter-spacing: 0.16em;
+  font-weight: 600;
+  display: block;
+}
+.day-stamp small {
+  display: block;
+  color: #c7bb9f;
+}
+.day-results {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.72em;
+}
+@media (max-height: 550px) {
+  .challenge-tabs {
+    margin-block: 0 0.62em;
+  }
+  .challenge-tabs .choices button {
+    min-height: 35px;
+    font-size: 13px;
+    padding: 0.34em;
+  }
+  .day-stamp {
+    font-size: 12px;
+    margin-top: 0.5em;
+    padding: 0.32em 0.7em;
+    line-height: 1.52;
+  }
+  .intro.challenge .area .stats {
+    gap: 12px;
+    margin-top: 0.82em;
+  }
+  .connect .challenge-tabs {
+    margin-top: 0.6em;
+  }
+}
+
+/* Keep the challenge clock in view on the shortest landscape displays. */
+@media (orientation: landscape) and (max-height: 390px) {
+  .intro.challenge .prose > p {
+    font-size: 12px;
+    line-height: 1.46;
+    margin: 0.32em 0;
+  }
+  .intro.challenge .challenge-tabs {
+    margin-bottom: 0.22em;
+  }
+  .intro.challenge .day-stamp {
+    padding: 0.12em 0.58em;
+    margin-top: 0.35em;
+    line-height: 1.44;
+  }
+  .intro.challenge .area .stats {
+    padding: 0;
+    margin-top: 0.27em;
+    gap: 10px;
+    display: flex;
+    justify-content: flex-start;
+  }
+  .intro.challenge .area .feature {
+    display: flex;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 5px;
+    white-space: nowrap;
+    letter-spacing: 0;
+    font-size: 12px;
+  }
+  .intro.challenge .area .feature strong {
+    font-size: 13px;
+    line-height: 1.2;
+    margin: 0;
+  }
+  .intro.challenge .area .feature span {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+  .intro.challenge .area .feature:last-of-type {
+    display: none;
+  }
+}
+
+.record.bundle-link {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  margin-top: 0.5em;
+  color: var(--gold);
+}
+.bundle-link span {
+  flex: 1;
+}
+.bundle-item {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  min-height: 3em;
+  cursor: pointer;
+  padding: 0.74em;
+  border: 1px solid var(--line);
+  margin: 0.52em 0;
+  font: 14px/1.6 var(--sans);
+}
+.bundle-item input {
+  width: 20px;
+  height: 20px;
+  accent-color: #a54932;
+  flex: none;
+}
+.bundle-item:has(input:checked) {
+  background: #9d633b18;
+  border-color: #bd8857a1;
+}
+.bundle-item b {
+  font: 600 1.07em var(--serif);
+  color: var(--gold);
+}
+.bundle-item small {
+  font-size: 0.95em;
+  color: var(--muted);
+  display: block;
+}

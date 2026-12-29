@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { createUsher } from '../actors/usher.js'
 import { createActor } from '../actors.js'
 import { createAllyGear } from './ally-gear.js'
 import { clamp, dist, bearing, wrap, clear } from '../game/world.js'
@@ -49,7 +50,7 @@ export function cast(frights) {
       if (type === 'ally' && reserve?.variant === variant) {
         model = reserve.model
         reserve = null
-      } else model = createActor(type, variant)
+      } else model = type === 'usher' ? createUsher() : createActor(type, variant)
       model.root.visible = false
       root.add(model.root)
       actors.set(key, model)
@@ -194,11 +195,17 @@ export function cast(frights) {
           }
         }
         focusX = clamp(wrap(actor.root.rotation.y - bearing(a, me)), -0.42, 0.42)
-        focusY = Math.atan2(ghost ? -0.21 : 0.048, Math.max(d, 0.43))
+        focusY =
+          a.type === 'usher'
+            ? Math.atan2(-0.26, Math.max(d, 0.82)) * (1 - contact) + contact * clamp(-me.pitch, -0.32, 0.32)
+            : Math.atan2(ghost ? -0.21 : 0.048, Math.max(d, 0.43))
       }
       actor.update(dt, {
         time: t,
         speed: a.speed,
+        frozen: a.frozen || 0,
+        stunned: a.stun > t && !(a.temper > t) ? 1 : 0,
+        enraged: a.temper > t ? 1 : 0,
         attack,
         hit: clamp(1 - (t - hit) * 2.47, 0, 1),
         dying,

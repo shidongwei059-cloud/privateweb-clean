@@ -19,13 +19,19 @@ export function signalRoute(s, p) {
   const local = room === p.room
   const via = local
     ? null
-    : p.room === 'zero' && room === 'refuge' && !s.flags.remembered
-      ? 'panel'
-      : p.room !== 'hall'
-        ? 'exit'
-        : ['zero', 'refuge'].includes(room)
-          ? 'lift'
-          : String(doorNumber(s, room))
+    : s.mode === 'film'
+      ? p.room === 'foyer'
+        ? 'cinema'
+        : p.room === 'cinema' && room !== 'foyer'
+          ? room
+          : 'exit'
+      : p.room === 'zero' && room === 'refuge' && !s.flags.remembered
+        ? 'panel'
+        : p.room !== 'hall'
+          ? 'exit'
+          : ['zero', 'refuge'].includes(room)
+            ? 'lift'
+            : String(doorNumber(s, room))
   const name = locationName(s, room)
   const target = local
     ? { x: point.x, z: point.z, y: closest ? 0.76 : 1.16 }

@@ -31,7 +31,7 @@ function changed(attribute, start, count) {
 
 // Reapply rigid poses to the authored vertices, never to the last frame's
 // output. Only the moving ranges need a rest copy or a GPU buffer update.
-function actuators(geometry, joints) {
+export function actuators(geometry, joints) {
   const v = new T.Vector3(),
     rotation = new T.Quaternion()
   function move(name, axis, amount) {
@@ -105,6 +105,15 @@ export function mechanisms(id, geometry, joints, u) {
     const age = elapsed(s, p, id, motion)
     u.wickTime.value = motion && settings.flashes !== false ? s.time : 0
     switch (id) {
+      case 'cinema': {
+        if (joints.seat74)
+          move(
+            'seat74',
+            x,
+            !s.flags.mic ? 0 : -1.21 * (motion ? smoothstep(s.time - (s.micAt ?? -3), 0.19, 0.91) : 1),
+          )
+        break
+      }
       case 'home': {
         // Both hands were stopped at 11:47. Back them up by the same interval.
         const rewind = ((PI * s.case.fast) / 30) * smoothstep(age, 0, 0.82)

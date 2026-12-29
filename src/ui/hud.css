@@ -43,8 +43,7 @@
 .down #hands {
   visibility: hidden;
 }
-#lightHand,
-#pistol {
+#lightHand {
   position: absolute;
   bottom: -9%;
   width: min(48dvh, 28vw);
@@ -54,88 +53,12 @@
   filter: brightness(1.06);
   transition: filter 0.17s;
 }
-#pistol {
-  left: -1.2%;
-  bottom: -15.5%;
-  width: min(51dvh, 30vw);
-  transform-origin: 20% 79%;
-  filter: brightness(0.81);
-}
-#pistol img {
-  display: block;
-  width: 100%;
-}
-#pistol i {
-  position: absolute;
-  top: -23%;
-  right: -24%;
-  width: 60%;
-  aspect-ratio: 1;
-  background: radial-gradient(
-    closest-side,
-    #ffecca,
-    rgba(255, 166, 54, 0.73) 15%,
-    rgba(248, 82, 17, 0.17) 47%,
-    transparent 99%
-  );
-  opacity: 0;
-}
-#game:not(.armed) #pistol,
 #game:not(.armed) #ammo,
 #game:not(.armed) .fire-btn {
   display: none;
 }
-.lights-out #lightHand,
-.lights-out #pistol {
+.lights-out #lightHand {
   filter: brightness(0.43) saturate(0.68);
-}
-#pistol.recoil {
-  animation: recoil 1.15s ease-out;
-}
-#pistol.recoil i {
-  animation: flame 0.21s ease-out;
-}
-@keyframes flame {
-  0% {
-    opacity: 1;
-    transform: scale(0.7);
-  }
-  40% {
-    opacity: 1;
-    transform: scale(1.36);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.8);
-  }
-}
-@keyframes recoil {
-  0% {
-    transform: none;
-  }
-  5% {
-    transform: rotate(-14deg) translateX(-7%);
-    filter: brightness(1.8);
-  }
-  18% {
-    transform: rotate(-8deg);
-  }
-  46% {
-    transform: translate(-12%, 39%) rotate(18deg);
-  }
-  64% {
-    transform: translate(-11%, 40%) rotate(17deg);
-  }
-  100% {
-    transform: none;
-  }
-}
-#game.reduced #pistol.recoil,
-#game.no-flash #pistol.recoil i {
-  animation: none;
-}
-#game.no-flash #pistol.recoil {
-  animation: none;
 }
 #game.engaged #vignette {
   box-shadow:
@@ -430,9 +353,16 @@
   font: 26px/1 var(--sans);
   margin-bottom: 4px;
 }
-#context {
+/* A long line can wrap above a second cue on short screens. Keep the
+   interaction button in normal flow so it always clears both captions. */
+#focus-stack {
   position: absolute;
-  bottom: 22%;
+  inset: auto 0 9.2%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+#context {
   width: 100%;
   display: flex;
   justify-content: center;
@@ -449,11 +379,18 @@
   background: linear-gradient(90deg, transparent, #090c0bcb 17% 83%, transparent);
   text-shadow: 0 1px 4px black;
 }
+#interact.coat-note {
+  transform: translateY(13dvh);
+  opacity: 0.68;
+}
+#hud:has(#subtitles > div:not(:empty)) #interact.coat-note {
+  opacity: 0;
+  pointer-events: none;
+}
 #interact kbd {
   font-size: 14px;
   padding: 2px 9px;
 }
-#subtitles,
 #tip,
 #threat,
 #fall {
@@ -471,12 +408,29 @@
   padding: 6px 14px;
 }
 #subtitles {
-  bottom: 9.2%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 12.8dvh;
+  padding-top: 5px;
+  max-width: min(65vw, 34em);
+  text-align: center;
   font-size: 15px;
   line-height: 1.86;
   letter-spacing: 0.12em;
-  background: #04050487;
-  padding: 0 0.94em;
+}
+#subtitles > div:not(:empty) {
+  background: #040504aa;
+  padding: 0 0.85em;
+  text-wrap: balance;
+  line-break: strict;
+}
+#voice-line:not(:empty) + #ambient-line:not(:empty) {
+  margin-top: 2px;
+  font-size: 0.94em;
+  letter-spacing: 0.09em;
+  color: #fcd29c;
 }
 #threat {
   top: 12%;
@@ -647,11 +601,6 @@
   width: min(45dvh, 42vw);
   bottom: -6%;
 }
-.touch #pistol {
-  width: min(52dvh, 32vw);
-  left: 0;
-  bottom: -10%;
-}
 @media (max-height: 550px) and (orientation: landscape) {
   #goal {
     gap: 2px;
@@ -698,12 +647,13 @@
     min-height: 38px;
     gap: 8px;
   }
-  #context {
-    bottom: 23%;
+  #focus-stack {
+    bottom: 10%;
   }
   #subtitles {
+    min-height: 13dvh;
     font-size: 12px;
-    bottom: 10%;
+    line-height: 1.6;
   }
   #threat {
     font-size: 12px;
@@ -768,12 +718,12 @@
     font-size: 12px;
     top: 25%;
   }
-  #subtitles {
+  #focus-stack {
     bottom: 25%;
-    font-size: 12px;
   }
-  #context {
-    bottom: 33%;
+  #subtitles {
+    min-height: 8dvh;
+    font-size: 12px;
   }
   #interact {
     font-size: 14px;
@@ -791,10 +741,6 @@
   .touch #play-tools .icon-btn {
     width: 36px;
     height: 36px;
-  }
-  .touch #pistol {
-    width: 54vw;
-    bottom: -7%;
   }
   .touch #lightHand {
     width: 54vw;
@@ -962,16 +908,6 @@
 }
 
 /* The weapon readout doubles as a reachable touch target on either side. */
-#game.bar #pistol {
-  display: none;
-}
-@media (orientation: landscape) {
-  #game.touch #pistol {
-    left: 0;
-    width: min(56dvh, 32vw);
-    bottom: -11.5%;
-  }
-}
 #ammo {
   color: #ede2c4;
   min-height: 44px;
@@ -1072,12 +1008,12 @@
     width: 39%;
   }
   #game.touch #subtitles {
-    white-space: normal;
-    max-width: 47vw;
-    width: max-content;
+    max-width: 44vw;
     line-height: 1.44;
-    padding: 2px 6px;
     letter-spacing: 0.06em;
+  }
+  #game.touch #subtitles > div:not(:empty) {
+    padding: 1px 6px;
   }
 }
 @media (max-width: 650px) and (orientation: landscape) {
@@ -1136,13 +1072,16 @@
   width: max-content;
   white-space: normal;
 }
-#game.climbing #subtitles {
+#game.climbing #focus-stack {
   z-index: 1;
 }
 @media (max-height: 550px) and (orientation: landscape) {
   #remember-year {
     top: 17%;
     font-size: 13px;
+  }
+  #game.touch #focus-stack {
+    bottom: max(10%, 43px, env(safe-area-inset-bottom));
   }
   #game.child #subtitles {
     max-width: 53vw;

@@ -1,0 +1,160 @@
+#status .toss-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 1px;
+  min-height: 44px;
+  gap: 8px;
+  color: #eee1c7;
+}
+#status .toss-btn .ic {
+  width: 24px;
+  height: 24px;
+}
+#status .toss-btn:hover {
+  color: #f5bb81;
+}
+.touch #action-pad .toss-btn {
+  bottom: calc(10% + clamp(62px, 16dvh, 96px));
+  right: calc(max(6%, env(safe-area-inset-right)) + clamp(63px, 17dvh, 99px));
+  color: #e6dbbf;
+  border-color: #ede5bd87;
+}
+.touch.swap-stick #action-pad .toss-btn {
+  right: auto;
+  left: calc(max(6%, env(safe-area-inset-left)) + clamp(63px, 17dvh, 99px));
+}
+#game:is(.child, .down, .hiding) .toss-btn {
+  display: none;
+}
+#game:is(.down, .hiding) .fire-btn {
+  visibility: hidden;
+}
+#game.pry .toss-btn {
+  opacity: 0.52;
+}
+#toss-time {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: #fee3b8;
+  font: 600 16px var(--mono);
+  text-shadow: 0 2px 3px #090503;
+}
+#status #toss-time {
+  right: auto;
+  left: -3px;
+  width: 32px;
+  height: 32px;
+  font-size: 14px;
+}
+.toss-btn.waiting .ic {
+  opacity: 0.18;
+}
+.toss-btn.waiting #toss-time:before,
+.reload #recover {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  background: conic-gradient(#ffd69a var(--ready), #f6dcbc41 var(--ready));
+  inset: -1px;
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+}
+.reload #recover {
+  width: 30px;
+  height: 30px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+#impact-side {
+  position: absolute;
+  width: clamp(122px, 23vmin, 246px);
+  height: clamp(122px, 23vmin, 246px);
+  left: 50%;
+  top: 50%;
+  background: conic-gradient(
+    from -29deg,
+    #db2f1b00,
+    #ff6a4f 25deg,
+    #ffc6a0 29deg,
+    #ff6a4f 33deg,
+    #db2f1b00 58deg
+  );
+  mask: radial-gradient(farthest-side, transparent 81%, #000 95%, transparent 100%);
+}
+#threat i {
+  display: none;
+}
+#threat.freezing {
+  background: linear-gradient(90deg, transparent, #27230fdf, transparent);
+  color: #fff1b8;
+}
+#threat.freezing i {
+  position: absolute;
+  inset: auto 2em -3px;
+  height: 2px;
+  display: block;
+  background: currentColor;
+  transform-origin: left;
+  box-shadow: 0 1px 4px #0009;
+}
+#threat.burning {
+  color: #ff9f84;
+  background: linear-gradient(90deg, transparent, #780e0ad9, transparent);
+}
+#direction.corner i {
+  font-size: 22px;
+  line-height: 0.9em;
+  margin: 0;
+  color: #ffd286;
+}
+#direction.corner {
+  opacity: 0.9;
+}
+#game:not(.touch) #ammo {
+  position: relative;
+  left: auto;
+}
+#game:not(.touch) #tip {
+  width: max-content;
+  max-width: 48vw;
+  left: auto;
+  right: var(--rx);
+  bottom: var(--bottom);
+  transform: none;
+  padding: 12px 0;
+  white-space: normal;
+  text-align: right;
+  text-shadow:
+    1px 1px 3px #000,
+    0 0 6px #000;
+}
+@media (max-width: 930px) {
+  #game:not(.touch) #tip {
+    font-size: 11px;
+    max-width: 42vw;
+    line-height: 1.45;
+  }
+}
+@media (max-width: 1480px) {
+  #game:not(.touch) #status {
+    gap: 14px;
+  }
+}
+@media (max-width: 790px) {
+  #game:not(.touch) #status {
+    gap: 10px;
+  }
+  #game:not(.touch) #vitals > div {
+    width: 47px;
+  }
+  #game:not(.touch) #hud kbd {
+    font-size: 10px;
+    padding-inline: 4px;
+  }
+}

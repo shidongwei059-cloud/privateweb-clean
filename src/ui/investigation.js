@@ -4,6 +4,7 @@ import { objective, hasTrue, witnessed } from '../game/story.js'
 import { doorNumber } from '../game/world.js'
 import './investigation.css'
 
+export const filmThreads = { main: '散场以后', sound: '遗失的原声' }
 export const threads = {
   main: '姐姐的来电',
   truth: '消失的名字',
@@ -28,7 +29,7 @@ export function threadsView(s, p) {
       '<li class="' +
       (active ? 'active' : '') +
       '"><div class="trail-title"><strong>' +
-      threads[key] +
+      (s.mode === 'film' ? filmThreads : threads)[key] +
       '</strong><small>' +
       count +
       '</small><span>' +
@@ -48,6 +49,40 @@ export function threadsView(s, p) {
       '</button></li>'
     )
   }
+  if (s.mode === 'film')
+    return (
+      '<section class="casebook"><ol>' +
+      path(
+        'main',
+        [f.openBox, f.power, f.seat, f.trunk, read('edit'), f.loaded, f.projected, f.mic, f.returned],
+        f.returned
+          ? '七排四座的小鱼，我一直留到了今天。'
+          : f.mic
+            ? '座椅刚才响了一声。'
+            : f.projected
+              ? '银幕上放的，分明是二十年前我们厂的事。'
+              : f.loaded
+                ? '能看见爸离开之前的画面了。'
+                : f.seat
+                  ? '把三截胶片找齐，接回真正的片尾。'
+                  : '爸爸答应来接我。那张票上是七排四座。',
+      ) +
+      path(
+        'sound',
+        [f.curtain, f.locker],
+        f.locker
+          ? '原声记下了被剪掉的那句话。大门边有个开关，能放给街坊听。'
+          : f.curtain
+            ? '找出两张连座票上对齐的孔，能打开放映间铁柜。'
+            : '放映员把原声分开藏了。去后台看看侧幕后面。',
+        !f.power,
+      ) +
+      '</ol><div class="next-lead">' +
+      icon('aim') +
+      '<span>' +
+      esc(objective(s, p).label) +
+      '</span></div></section>'
+    )
   const first = f.down
     ? '我见过这里。电梯停下时，我知道门外会有多深的水。'
     : f.ward && f.wedding
@@ -170,12 +205,15 @@ export function equipmentView(s, p) {
     slot(
       'gun',
       (s.flags.gun ? '快冷' : '') + '信号枪 · ' + p.ammo + ' 发',
-      '击倒浸水者，暂时逼停红衣。' + (s.mode === 'story' ? touchText : ''),
+      (s.mode === 'film' ? '击倒浸水者，能拖住引座员约四秒。' : '击倒浸水者，暂时逼停红衣。') +
+        (s.mode === 'story' ? touchText : ''),
     ) +
     slot(
       'bar',
       '红柄撬棍',
-      '耗 22 点体力。近身打断扑击，对红衣无效。' + (s.mode === 'story' ? '调查时自动撬锁。' : ''),
+      (s.mode === 'film'
+        ? '消耗 22 点体力。能击退浸水者，打不中引座员。'
+        : '耗 22 点体力。近身打断扑击，对红衣无效。') + (s.mode === 'story' ? '调查时自动撬锁。' : ''),
     ) +
     '</div>'
   )

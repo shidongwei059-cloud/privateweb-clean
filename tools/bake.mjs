@@ -9,7 +9,20 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { builder } from '../src/render/kit.js'
 import { prepareBake } from '../src/render/baked.js'
 
-const ids = ['home', 'office', 'ward', 'wedding', 'zero', 'archive', 'laundry', 'refuge']
+const ids = [
+  'home',
+  'office',
+  'ward',
+  'wedding',
+  'zero',
+  'archive',
+  'laundry',
+  'refuge',
+  'cinema',
+  'foyer',
+  'booth',
+  'wings',
+]
 const [program, ...args] = process.argv.slice(2)
 if (!program) throw new Error('Supply the path to the compiled bake executable')
 const target = fileURLToPath(new URL('../src/maps/ao/', import.meta.url))

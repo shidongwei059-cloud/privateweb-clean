@@ -1,13 +1,16 @@
 import { VERSION, rules } from './engine.js'
 import { layouts, floorRooms, clamp, free } from './world.js'
-import { names, tracks } from './story.js'
+import { venues } from './film.js'
+import { serializeCase, deserializeCase } from './transfer.js'
+import { noteOrder, tracks } from './story.js'
+import { issue, recordDaily } from './daily.js'
 import { restoreGear } from './equipment.js'
 
 const root = import.meta.env?.MODE === 'encounters' ? 'floor-zero/encounters/' : 'floor-zero/v1/'
 const volatile = new Set()
 const memory = {}
 const inFile = globalThis.location?.protocol === 'file:'
-const fileKeys = ['journey', 'records', 'preferences']
+const fileKeys = ['journey', 'print', 'records', 'preferences']
 let pendingSettings
 
 // Chromium can assign a reloaded file: document a different local AND session
@@ -29,7 +32,11 @@ function restoreEntry() {
   for (const key of fileKeys) {
     const item = snapshot?.[key]
     const disk = read(key)
-    if (!item || !Number.isFinite(item.at) || (key === 'journey' && disk?.savedAt > item.at)) {
+    if (
+      !item ||
+      !Number.isFinite(item.at) ||
+      ((key === 'print' || key === 'journey') && disk?.savedAt > item.at)
+    ) {
       if (disk != null) {
         memory[key] = JSON.stringify(disk)
         copyToEntry(key)
@@ -43,7 +50,20 @@ function restoreEntry() {
     } catch {}
   }
 }
-if (inFile) restoreEntry()
+function flushPreferences() {
+  if (!pendingSettings) return
+  clearTimeout(pendingSettings)
+  pendingSettings = undefined
+  copyToEntry('preferences')
+}
+if (inFile) {
+  restoreEntry()
+  // A reload immediately after a slider move can interrupt the debounce.
+  globalThis.addEventListener?.('pagehide', flushPreferences)
+  globalThis.document?.addEventListener('visibilitychange', () => {
+    if (document.hidden) flushPreferences()
+  })
+}
 
 export function read(key, def = null) {
   try {
@@ -62,7 +82,7 @@ export function write(key, value) {
     // A volume drag may fire hundreds of input events. Coalesce those only.
     if (key === 'preferences') {
       clearTimeout(pendingSettings)
-      pendingSettings = setTimeout(() => copyToEntry(key), 120)
+      pendingSettings = setTimeout(flushPreferences, 120)
     } else copyToEntry(key)
   }
   try {
@@ -76,8 +96,20 @@ export function write(key, value) {
   }
 }
 
-export function saved() {
-  const v = read('journey')
+export const slot = (mode) => (mode === 'film' ? 'print' : 'journey')
+export function saved(mode = 'story') {
+  const v = read(slot(mode))
+  if (mode === 'film') {
+    if (!v || v.mode !== 'film' || v.version !== VERSION || v.status !== 'playing' || v.team) return null
+    try {
+      const state = deserializeCase(serializeCase(v))
+      state.savedAt = v.savedAt
+      state.seq = v.seq || 0
+      return state
+    } catch {
+      return null
+    }
+  }
   if (
     !v ||
     v.version !== VERSION ||
@@ -86,6 +118,7 @@ export function saved() {
     v.mode !== 'story' ||
     !v.players?.[1] ||
     !Object.hasOwn(layouts, v.players[1].room) ||
+    venues.includes(v.players[1].room) ||
     !Array.isArray(v.notes) ||
     !v.flags ||
     !v.loot ||
@@ -112,10 +145,10 @@ export function saved() {
     p.id !== '1' ||
     !Array.isArray(p.picked) ||
     !free(p.room, p.x, p.z, 0.203) ||
-    !v.notes.every((k) => Object.hasOwn(names, k)) ||
+    !v.notes.every((k) => noteOrder.includes(k)) ||
     v.doors[404] !== 'home' ||
     !floorRooms.every((room) => Object.values(v.doors).includes(room)) ||
-    !Object.keys(layouts).every((k) => v.loot[k] && typeof v.loot[k] === 'object') ||
+    !['hall', ...floorRooms, 'zero', 'refuge'].every((k) => v.loot[k] && typeof v.loot[k] === 'object') ||
     !Number.isFinite(c.frequency) ||
     !Number.isFinite(c.fast) ||
     !Array.isArray(c.patients) ||
@@ -134,10 +167,10 @@ export function saved() {
 }
 // Checkpoints preserve completed objectives and the avatar's position. Hostile
 // encounters are restarted after a short grace period to avoid death loops.
-export function checkpoint(s) {
-  if (s.team || s.mode !== 'story' || s.status !== 'playing' || s.players[1].down) return false
+export function checkpoint(s, savedAt = Date.now()) {
+  if (s.team || s.mode === 'challenge' || s.status !== 'playing' || s.players[1].down) return false
   const p = s.players[1]
-  return write('journey', {
+  return write(slot(s.mode), {
     ...s,
     events: [],
     enemies: [],
@@ -158,9 +191,10 @@ export function checkpoint(s) {
         lastPry: -10,
         pryTarget: undefined,
         climbing: undefined,
+        toss: undefined,
       },
     },
-    savedAt: Date.now(),
+    savedAt,
   })
 }
 export function record(s) {
@@ -173,12 +207,17 @@ export function record(s) {
     if (recent.includes(result)) return
     book.recent = recent.slice(-7).concat(result)
   }
-  if (s.mode === 'story' && !s.team) write('journey', null)
+  if (s.mode !== 'challenge' && !s.team) write(slot(s.mode), null)
   if (s.mode === 'story' && s.ending === 'witness' && s.flags?.redCup && s.flags?.blueCup) book.meal = true
   if (!book.endings.includes(s.ending)) book.endings.push(s.ending)
   // A return to the console can register a new ending. It remains one
   // completed investigation, even when the player listens to every outcome.
-  if (s.revisited && !s.team && s.mode === 'story') return write('records', book)
+  if (s.revisited && !s.team && s.mode !== 'challenge') return write('records', book)
+  if (issue(s.daily)) {
+    recordDaily(book, s)
+    book.victories++
+    return write('records', book)
+  }
   const track = s.mode + '-' + s.difficulty + (s.team ? '-team' : '')
   if (!book.times[track] || book.times[track] > s.time) book.times[track] = s.time
   book.victories++
@@ -198,6 +237,20 @@ export function signDispatch() {
   book.dispatch = true
   return write('records', book)
 }
+// Both orders of play count, as do campaign endings seen with a team.
+export function photoReady(book = recollections()) {
+  return (
+    book.endings.some((k) => ['loop', 'dawn', 'witness'].includes(k)) &&
+    book.endings.some((k) => k === 'keepsake' || k === 'floodlight')
+  )
+}
+export function filePrint() {
+  const book = recollections()
+  if (!photoReady(book)) return false
+  book.photo = true
+  return write('records', book)
+}
+
 export function preferences() {
   const prefs = read('preferences', {})
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -211,6 +264,8 @@ export function preferences() {
     quality: 'auto',
     guide: true,
     caption: true,
+    // Older saves used one switch for both spoken and environmental subtitles.
+    dialogue: prefs?.caption !== false,
     labels: true,
     swapStick: false,
     muted: false,

@@ -65,9 +65,19 @@ void main(){
   }else if(k==13.){
     col*=film*vec3(1.,.99,.92);
   }else if(k==14.){
-    col*=texture2D(fabric,atlas(uv/.9,vec2(0.))).rgb*1.29;
+    // The coat's finer wet panels carry the rest coordinates of the weave.
+    // Keep the threads attached to the cloth as the folds turn sideways.
     gloss=.08;
     rough=.17;
+    if(tag.y>2.){
+      float damp=sat(tag.y-2.);
+      uv=mix(uv,st,smoothstep(.0,.12,damp));
+      gloss+=.56*damp;
+      rough-=.11*damp;
+      float through=max(0.,dot(N,vec3(.81,.49,-.33)));
+      add+=vec3(.038,.099,.114)*damp*(.31+.79*through)*variation;
+    }
+    col*=texture2D(fabric,atlas(uv/.9,vec2(0.))).rgb*1.29;
   }else if(k==15.){
     vec3 silk=texture2D(relics,atlas(uv/.74,vec2(1.,0.))).rgb;
     col=col*(.54+.71*silk.r)+vec3(.69,.54,.25)*smoothstep(.23,.54,silk.g);

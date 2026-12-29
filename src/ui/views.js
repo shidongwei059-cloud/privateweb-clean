@@ -1,3 +1,9 @@
+import { dailyDate, dailyKey, serviceDay, issue, duration, rounds } from '../game/daily.js'
+import { tossInterval } from '../game/distraction.js'
+import { filmChapters, filmNoteOrder, stripCount } from '../game/film.js'
+import { canExit } from '../game/film-route.js'
+import { filmStill, ticketArt, finalFrame } from './reels.js'
+import './cinema.css'
 import { esc, icon, glyph, btn } from './icons.js'
 import { chapters, locationName, doorNumber } from '../game/world.js'
 import {
@@ -17,8 +23,10 @@ import {
 import { threadsView, equipmentView, missingLead, broadcast, lastTape } from './investigation.js'
 import { startingRounds } from '../game/equipment.js'
 import { rules } from '../game/engine.js'
-import { saved, recollections } from '../game/save.js'
+import { saved, recollections, photoReady } from '../game/save.js'
 import { floorMap } from './floor-map.js'
+import { sharedKit } from './share-kit.js'
+export { refreshKit } from './share-kit.js'
 export { refreshMap } from './floor-map.js'
 import { renderSVG } from 'uqr'
 import licenses from '../../THIRD_PARTY_NOTICES.txt?raw'
@@ -85,8 +93,10 @@ function difficulty(opts) {
     '</p></div>'
   )
 }
-export function menu(opts, recent = '', encounters = null, scenes = false) {
-  const file = !encounters && saved()
+export function menu(opts, recent = '', encounters = null, scenes = 0) {
+  const first = !encounters && saved(),
+    second = !encounters && saved('film')
+  const file = second && (!first || second.savedAt > first.savedAt) ? second : first
   const lines = encounters
     ? Object.entries(encounters).map(([key, item]) => [
         'encounter',
@@ -94,8 +104,9 @@ export function menu(opts, recent = '', encounters = null, scenes = false) {
         key,
       ])
     : [
-        ...(file ? [['continue', '继续调查']] : []),
-        ['story', file ? '重新调查' : '单人剧情'],
+        ...(file ? [['continue', '继续调查', file.mode]] : []),
+        ['story', '雨夜筒子楼<small>第一章</small>'],
+        ['film', '散场以后<small>第二章</small>'],
         ['challenge', '限时挑战'],
         ['online', '联机合作' + (recent ? '<small>重连 ' + esc(recent) + '</small>' : '')],
       ]
@@ -103,14 +114,15 @@ export function menu(opts, recent = '', encounters = null, scenes = false) {
     '<div class="title-stage">' +
     tools(opts) +
     '<div class="front' +
-    (scenes ? ' more-stories' : '') +
+    (lines.length > 4 ? ' more-stories' : '') +
+    (!encounters ? ' double-bill' : '') +
     '">' +
     '<header class="mast"><h1><img src="' +
     title +
     '" alt="第零层"/></h1><div class="subname"><i></i>' +
     (encounters
-      ? (scenes ? '旧事回声' : '雨夜试胆') + seal(scenes ? '剧情' : '片段')
-      : '雨夜筒子楼' + seal('肆零肆')) +
+      ? ['雨夜试胆', '旧事回声', '散场以后'][scenes] + seal(scenes ? '剧情' : '片段')
+      : '南纺旧事' + seal('九七')) +
     '<i></i></div></header>' +
     '<nav class="main-actions" aria-label="主菜单">' +
     lines
@@ -133,11 +145,17 @@ export function menu(opts, recent = '', encounters = null, scenes = false) {
     (encounters
       ? '<button data-cmd="moreScenes">' +
         icon('swap') +
-        (scenes ? '返回试胆' : '新剧情试玩') +
+        (scenes ? '返回试胆' : '旧事回声') +
+        '</button><i></i><button data-cmd="filmScenes">' +
+        icon('movie') +
+        (scenes === 2 ? '旧事回声' : '礼堂试玩') +
         '</button><i></i><button data-cmd="credits">' +
         icon('book') +
         '制作与许可'
-      : '<button data-cmd="records">' + icon('book') + '调查档案') +
+      : '<button data-cmd="records">' +
+        icon('book') +
+        '调查档案' +
+        (photoReady() && !recollections().photo ? '<span class="new-roll">新</span>' : '')) +
     '</button></footer>' +
     '<div class="listen">' +
     icon('headphones') +
@@ -147,7 +165,10 @@ export function menu(opts, recent = '', encounters = null, scenes = false) {
 }
 export function encounter(opts, item) {
   return frame(
-    heading((item.story ? '剧情试玩 · ' : '试胆 · ') + item.location, item.title),
+    heading(
+      (item.state.mode === 'film' ? '第二章 · ' : item.story ? '剧情试玩 · ' : '试胆 · ') + item.location,
+      item.title,
+    ),
     '<div class="prose"><p>' +
       item.lead +
       '</p><p>' +
@@ -161,38 +182,105 @@ export function encounter(opts, item) {
     'excerpt',
   )
 }
-export function intro(opts, mode) {
+function challengeTabs(choiceId, team = false) {
+  return (
+    '<div class="challenge-tabs">' +
+    choice('challengeSet', { random: '随机楼层', daily: '每日同图' }, choiceId) +
+    (choiceId === 'daily' ? dailyRule(serviceDay(), team) : '') +
+    '</div>'
+  )
+}
+function dailyRule(day, team = false) {
+  const variant = issue(day)
+  if (!variant) return ''
+  return (
+    '<div class="day-stamp"><b>' +
+    dailyDate(day).replaceAll('-', '.') +
+    '　' +
+    variant.name +
+    '</b><span>' +
+    variant.rule +
+    '</span>' +
+    (team ? '<small>以建房时的日期为准</small>' : '') +
+    '</div>'
+  )
+}
+function startingKit(mode, difficulty, day) {
+  const kit = rules[difficulty]
+  const bullets = mode === 'challenge' ? rounds(kit.ammo, day) : startingRounds[difficulty]
+  const tools = [
+    ['gun', '信号枪 · ' + bullets + ' 发'],
+    ['bar', '红柄撬棍'],
+    ['washer', '金属垫圈'],
+    ['med', '急救包 × ' + kit.meds],
+  ]
+  return (
+    '<div class="departure" aria-label="出发装备">' +
+    tools.map(([type, name]) => '<span>' + icon(type) + name + '</span>').join('') +
+    '</div>'
+  )
+}
+export function intro(opts, mode, challengeSet = 'random') {
+  const current = mode !== 'challenge' && saved(mode)
+  const resume = current ? btn('continue', '继续本章' + icon('next'), 'primary', mode) : ''
+  if (mode === 'film')
+    return frame(
+      heading('第二章　·　陈雨　/　七月十六日', '散场以后'),
+      '<div class="prose">' +
+        ticketArt() +
+        '<p>爸爸在泵房失踪前，答应陪我看电影。</p><p>二十年后，我攥着票回来。检票口的灯亮了。</p><blockquote>“小雨，散场了，坐在原地。爸爸来接你。”</blockquote></div><div>' +
+        difficulty(opts) +
+        startingKit(mode, opts.difficulty) +
+        '</div>',
+      '<small>' +
+        (current ? '重开将替换本章进度' : '独立存档 · 可直接游玩') +
+        '</small>' +
+        btn('start', (current ? '重开本章' : '进入礼堂') + icon('next'), current ? '' : 'primary', 'film') +
+        resume,
+      'intro film',
+    )
   const story = mode === 'story',
+    day = !story && challengeSet === 'daily' ? serviceDay() : undefined,
     book = recollections(),
-    best = book.times[mode + '-' + opts.difficulty]
+    best =
+      day !== undefined
+        ? book.dailies?.[dailyKey(day, opts.difficulty, false)]?.time
+        : book.times['challenge-' + opts.difficulty]
   let text = story
     ? '<p>明早六点，南纺宿舍四号楼就要拆了。</p><p>姐姐林晚在自己的婚宴上失踪。二十年后，我接到她的电话，来电号码是早已停机的 404。</p><blockquote>“阿澈。是我。来四楼。照片还在老地方。”</blockquote>'
-    : '<p>五个人留下的磁带散落在四楼。所有房门已解锁。收齐五盘磁带，赶到 401 室旁的电梯撤离。</p><div class="stats">' +
-      subText('倒计时', formatTime(rules[opts.difficulty].seconds)) +
-      subText('最佳用时', best ? formatTime(best) : '—') +
+    : challengeTabs(challengeSet) +
+      '<p>五盘磁带散落在四楼。所有房门已解锁。收齐后从 401 旁的电梯撤离。</p><div class="stats">' +
+      subText('倒计时', formatTime(duration(rules[opts.difficulty].seconds, day))) +
+      subText(issue(day) ? '今日最佳' : '最佳用时', best ? formatTime(best) : '—') +
       subText('目标', '5 盘磁带') +
       '</div>'
   return frame(
-    heading(story ? '二〇一七年 · 七月十五日' : '限时挑战 · 单人', '' + (story ? '雨夜归来' : '回收磁带')),
+    heading(
+      story ? '第一章　·　林澈　/　七月十五日' : '限时挑战 · 单人',
+      '' + (story ? '雨夜归来' : '回收磁带'),
+    ),
     '<div class="prose">' +
       text +
       '</div><div>' +
       difficulty(opts) +
-      '<div class="departure">' +
-      icon('gun') +
-      '信号枪 · ' +
-      (story ? startingRounds[opts.difficulty] : rules[opts.difficulty].ammo) +
-      ' 发' +
-      icon('bar') +
-      '红柄撬棍' +
-      icon('med') +
-      '急救包 × ' +
-      rules[opts.difficulty].meds +
-      '</div></div>',
+      startingKit(mode, opts.difficulty, day) +
+      '</div>',
     '<small>' +
-      (story ? (saved() ? '进入后将替换本机剧情存档' : '自动保存至本机') : '不影响剧情存档') +
+      (story
+        ? current
+          ? '重开将替换本章进度'
+          : '第一章 · 自动保存'
+        : issue(day)
+          ? '北京时间零点换图 · 本机计时'
+          : '不影响剧情存档') +
       '</small>' +
-      btn('start', (story ? '进入四楼' : '开始挑战') + icon('next'), 'primary', mode),
+      btn(
+        'start',
+        (story ? (current ? '重开本章' : '进入四楼') : '开始挑战') + icon('next'),
+        current ? '' : 'primary',
+        mode,
+      ) +
+      resume,
     'intro ' + mode,
   )
 }
@@ -202,7 +290,7 @@ export function multiplayer(opts, form) {
   if (offline)
     return frame(
       heading('联机合作', '需要联机服务器'),
-      '<div class="prose"><p>当前打开的是单文件离线版，可游玩单人剧情和限时挑战。</p><p>使用同一台联机服务器的网页地址进入，便能创建或加入 2–4 人房间。</p></div>',
+      '<div class="prose"><p>当前打开的是单文件离线版，可游玩两章单人剧情和限时挑战。</p><p>使用同一台联机服务器的网页地址进入，便能创建或加入 2–4 人房间。</p></div>',
       btn('back', '返回主菜单', 'primary'),
     )
   const name =
@@ -217,6 +305,7 @@ export function multiplayer(opts, form) {
     '<div class="select-block"><small>游戏模式</small>' +
     choice('teamMode', modes, form.mode) +
     '</div>' +
+    (form.mode === 'challenge' ? challengeTabs(form.challengeSet, true) : '') +
     difficulty(opts)
   return frame(
     heading('二至四人 · 在线协作', '联机合作'),
@@ -257,9 +346,15 @@ export function lobby(info) {
       '</small></li>'
   }
   body +=
-    '</ul><p class="alliance">' +
-    (mode === 'story' ? '旧居 404，茶几上有姐姐留下的照片。' : '收齐 5 盘磁带，从 401 旁的电梯撤离。') +
-    '<br>同伴倒下后可在身边救援。联机时查看笔记不会暂停追击。</p>'
+    '</ul>' +
+    dailyRule(info.daily) +
+    '<p class="alliance">' +
+    (mode === 'film'
+      ? '前厅的售票窗下有一只生了锈的铁盒。'
+      : mode === 'story'
+        ? '旧居 404，茶几上有姐姐留下的照片。'
+        : '收齐 5 盘磁带，从 401 旁的电梯撤离。') +
+    '<br>靠近队友，在手册的「携带物」页能递交信号弹和急救包。倒下后可在身边救援。联机时查看笔记不会暂停追击。</p>'
   return frame(
     heading('联机合作 · ' + difficulties[difficulty], modes[mode]),
     body,
@@ -322,7 +417,9 @@ export function pause(s, p, info, excerpt = null) {
     ),
     '<div class="prose"><p>' +
       esc(objective(s, p).label) +
-      '</p></div><div class="pause-actions">' +
+      '</p>' +
+      dailyRule(s.daily) +
+      '</div><div class="pause-actions">' +
       btn('resume', '继续调查' + icon('next'), 'primary') +
       btn('journal', '调查手册') +
       btn('controls', '操作说明') +
@@ -331,7 +428,7 @@ export function pause(s, p, info, excerpt = null) {
       '</div>',
     coop
       ? ''
-      : s.mode === 'story'
+      : s.mode !== 'challenge'
         ? '<small>单人剧情将在退出时自动保存</small>'
         : '<small>离开后需重新挑战</small>',
     'narrow',
@@ -372,6 +469,7 @@ export function settingsView(prefs, touch) {
   const toggles = Object.entries({
     guide: '目标指引',
     labels: '物件标记',
+    dialogue: '对白字幕',
     caption: '环境字幕',
     motion: '镜头晃动',
     flashes: '闪电与频闪',
@@ -410,26 +508,71 @@ export function controls(touch, swapStick) {
     ['手电筒', 'F', '点手电图标'],
     ['切换武器', 'Q 或滚轮 · 1 枪 / 2 撬棍', '点' + (swapStick ? '右' : '左') + '下角武器图标'],
     ['射击 / 挥击', '鼠标左键或空格', '点准星或撬棍按钮'],
+    ['扔垫圈引开追兵', 'C', '点圆环按钮'],
     ['急救包', 'H', '点药箱'],
     ['调查手册 / 地图', 'J 或 Tab', '点笔记本'],
+    ['递交补给', 'J → 携带物', '笔记本 → 携带物'],
     ['联机集合', 'G', '点定位图标'],
-    ['暂停 / 返回', 'Esc', '点暂停或关闭'],
+    ['暂停 / 返回', 'P 或 Esc', '点暂停或关闭'],
   ]
   const keys = rows.map((a) => '<div><dt>' + a[0] + '</dt><dd>' + a[touch ? 2 : 1] + '</dd></div>').join('')
   return frame(
     heading(touch ? '手机 · 双指操作' : '键盘与鼠标', '操作说明'),
-    '<dl class="control-list">' +
-      keys +
-      '</dl><p class="rule">撬棍能打断浸水者的扑击，挥空也会消耗体力。信号弹能击倒它，枪声会引来同伴。红衣靠近时，用手电持续照住她。调查手册的「案情」页能跟踪线索。</p>',
+    '<dl class="control-list">' + keys + '</dl>',
     '<small>' +
       (touch ? '建议横屏，开启全屏可减少误触' : '若无法锁定鼠标，按住拖动即可环顾') +
       '</small>' +
+      btn('tactics', icon('book') + '生存要点') +
       btn('back', '知道了', 'primary'),
+    'input-guide',
   )
+}
+export function tactics(team) {
+  const items = [
+    ['gun', '湿脚步突然停下', '浸水者要扑了。瞄准打一枪，或用撬棍打断。通常两下，梦魇要三下。'],
+    ['light', '听见衣料摩擦', '持续照住红衣，直到她散去。信号弹只能拖住她，撬棍会穿过去。'],
+    ['movie', '检票钳响了两声', '照住引座员，趁他停步绕开。票纸一冒烟就移开光，别等他扑来。'],
+    ['washer', '想从追兵身边溜走', '朝另一条过道扔垫圈。浸水者和引座员会循声过去。先拉开距离。'],
+    ['map', '下一步去哪儿', '在手册的「案情」页选线索，跟着地图上的金色点线走。卡住就看机关提示。'],
+    ['team', '同伴受伤或倒地', '走到两米内，打开「携带物」递药或子弹。同伴倒地时，先靠近调查扶起。'],
+  ]
+  return frame(
+    heading('南纺厂保卫科', '生存要点'),
+    '<dl class="field-tips">' +
+      items
+        .map(([symbol, title, text]) => '<div><dt>' + icon(symbol) + title + '</dt><dd>' + text + '</dd></div>')
+        .join('') +
+      '</dl>',
+    '<small>' +
+      (team ? '联机中追击与计时仍在继续' : '可在暂停菜单的「操作说明」重读') +
+      '</small>' +
+      btn('back', '返回操作', 'primary'),
+    'input-guide',
+  )
+}
+function dailyResults(records) {
+  const day = serviceDay()
+  const entries = [false, true]
+    .flatMap((team) =>
+      Object.keys(difficulties).map((d) => {
+        const r = records.dailies?.[dailyKey(day, d, team)]
+        return r ? subText((team ? '联机' : '单人') + ' · ' + difficulties[d], formatTime(r.time)) : ''
+      }),
+    )
+    .filter(Boolean)
+  return entries.length
+    ? '<div class="section-label">每日同图 · ' +
+        issue(day).name +
+        ' · 今日最佳</div><div class="stats day-results">' +
+        entries.join('') +
+        '</div>'
+    : ''
 }
 export function records() {
   const records = recollections()
-  const current = saved()
+  const a = saved(),
+    b = saved('film')
+  const current = b && (!a || b.savedAt > a.savedAt) ? b : a
   const progress =
     '<button class="record" data-cmd="saveFiles">' +
     seal('存档') +
@@ -438,7 +581,19 @@ export function records() {
     '</small>剧情存档</span>' +
     icon('next') +
     '</button>'
-  const chapters = ['loop', 'dawn', 'witness', 'escape']
+  const darkroom =
+    '<button class="record darkroom-file" data-cmd="darkroom" ' +
+    (photoReady(records) ? '' : 'disabled') +
+    '>' +
+    seal(records.photo ? '留影' : photoReady(records) ? '待洗' : '未录') +
+    '<span><small>' +
+    (photoReady(records) ? '南纺照相室 · 第 36 格' : '第一章、第二章各完成一次后开放') +
+    '</small>' +
+    (records.photo ? '拍照的人' : '一卷没洗完的胶片') +
+    '</span>' +
+    icon(photoReady(records) ? 'next' : 'movie') +
+    '</button>'
+  const chapters = ['loop', 'dawn', 'witness', 'keepsake', 'floodlight', 'escape']
     .map((k, i) => {
       const unlocked = records.endings.includes(k)
       return (
@@ -449,7 +604,7 @@ export function records() {
         '>' +
         seal(unlocked ? endings[k].seal : '未录') +
         '<span><small>' +
-        (i < 3 ? '剧情结局 · 0' + (i + 1) : '挑战结局') +
+        (i < 3 ? '第一章 · 0' + (i + 1) : i < 5 ? '第二章 · 0' + (i - 2) : '挑战结局') +
         '</small>' +
         (unlocked ? endings[k].headline : '尚未发现') +
         '</span>' +
@@ -475,7 +630,7 @@ export function records() {
     .join('')
   return frame(
     heading('已完成 ' + records.victories + ' 次调查', '调查档案'),
-    progress + chapters + times,
+    progress + darkroom + chapters + times + dailyResults(records),
     btn('credits', '制作与许可') + btn('back', '返回', 'primary'),
   )
 }
@@ -485,31 +640,95 @@ function saveSummary(s) {
     '<div class="section-label">' +
     esc(locationName(s, s.players[1].room)) +
     ' · ' +
-    esc(chapters[chapter(s)]) +
+    esc((s.mode === 'film' ? filmChapters : chapters)[chapter(s)]) +
     '</div><div class="stats">' +
     subText('调查难度', difficulties[s.difficulty]) +
-    subText('取得线索', s.notes.length + ' / ' + noteOrder.length) +
+    subText('取得线索', s.notes.length + ' / ' + (s.mode === 'film' ? filmNoteOrder : noteOrder).length) +
     subText('调查用时', formatTime(s.time)) +
     '</div>'
   )
 }
-export function saveFiles() {
-  const current = saved()
+export function saveFiles(mode) {
+  const one = saved(),
+    two = saved('film')
+  const selected = mode || (two && (!one || two.savedAt > one.savedAt) ? 'film' : 'story')
+  const current = saved(selected)
   return frame(
     heading('单人剧情 · 进度转移', '剧情存档'),
-    saveSummary(current) +
-      '<p class="rule">换设备前先导出存档。在新设备上打开「调查档案 → 剧情存档」，再导入这个文件。存档包含本次调查的进度与物品。通关记录和设置仍保留在原设备。</p>' +
+    choice('fileChapter', { story: '第一章 · 雨夜筒子楼', film: '第二章 · 散场以后' }, selected) +
+      saveSummary(current) +
+      '<p class="rule">「导出存档」只带走所选章节的进度与物品。要换设备或更新离线版，建议备份全部调查档案。</p>' +
+      (one || two || recollections().endings.length
+        ? '<button class="record bundle-link" data-cmd="exportCollection">' +
+          icon('book') +
+          '<span>备份全部档案<small>两章进度、已收录结局与挑战成绩</small></span>' +
+          icon('next') +
+          '</button>'
+        : '') +
       '<input type="file" id="importFile" accept=".json,application/json" hidden>',
     btn('back', '返回') +
-      (current ? btn('exportSave', '导出存档') : '') +
+      (current ? btn('exportSave', '导出存档', '', selected) : '') +
       btn('importSave', '导入存档', 'primary'),
     'file-dialog',
   )
 }
-export function confirmImport(file) {
-  const prior = saved()
+export function confirmRestart(mode) {
   return frame(
-    heading('即将载入的调查', '确认导入'),
+    heading(mode === 'film' ? '第二章 · 散场以后' : '第一章 · 雨夜筒子楼', '重新调查？'),
+    saveSummary(saved(mode)) +
+      '<p class="rule">重新开始会覆盖上面的进度。另一章的存档、结局和成绩都会保留。需要留底时，可以先导出这份存档。</p>',
+    btn('back', '取消') +
+      btn('saveFiles', '导出存档', '', mode) +
+      btn('replaceRun', '确认重开', 'primary', mode),
+    'file-dialog',
+  )
+}
+
+export function confirmCollection({ chapters, records }) {
+  const files = chapters
+    .map((s) => {
+      const current = saved(s.mode)
+      const location = (state) =>
+        esc(locationName(state, state.players[1].room)) +
+        '　' +
+        state.notes.length +
+        ' 份线索　' +
+        formatTime(state.time)
+      return (
+        '<label class="bundle-item"><input type="checkbox" name="copyCase" value="' +
+        s.mode +
+        '" ' +
+        (current ? '' : 'checked') +
+        '/><span><b>' +
+        modes[s.mode] +
+        '</b>　' +
+        location(s) +
+        '<small>' +
+        (current ? '勾选将替换本机进度　' + location(current) : '当前设备暂无本章进度') +
+        '</small></span></label>'
+      )
+    })
+    .join('')
+  return frame(
+    heading('全部档案 · 来自备份', '合并调查档案'),
+    '<div class="stats">' +
+      subText('已收录结局', records.endings.length + ' / ' + Object.keys(endings).length) +
+      subText('已完成调查', records.victories + ' 次') +
+      subText('单人进度', chapters.length + ' 章') +
+      '</div>' +
+      '<p class="rule">结局会合并。成绩取最快用时，通关次数保留较大值。' +
+      (chapters.length ? '只载入下方勾选的进度。已有的本机存档默认保留。' : '这份备份不含进行中的章节。') +
+      '</p>' +
+      files +
+      '<p class="rule">不会更改个人设置、代号或联机房间。</p>',
+    btn('back', '取消') + btn('applyCollection', '确认合并', 'primary'),
+    'file-dialog',
+  )
+}
+export function confirmImport(file) {
+  const prior = saved(file.mode)
+  return frame(
+    heading('即将载入 · ' + modes[file.mode], '确认导入'),
     saveSummary(file) +
       '<p class="rule">' +
       (prior
@@ -525,7 +744,7 @@ export function confirmImport(file) {
 export function credits() {
   return frame(
     heading('制作与许可', '第零层'),
-    '<div class="prose"><p>《雨夜筒子楼》是一部原创互动悬疑故事。人物、地点与事件均属虚构。</p><p>场景与角色采用 Three.js 实时绘制。部分角色纹理、纸张、手部和结局插画由图像模型生成。环境声、脚步与机关声由 Web Audio 合成。普通话对白采用 Kokoro 82M v1.1-zh 离线合成。</p><p>剧情进度、代号、设置与通关记录保存在本机浏览器。联机房间数据只在服务器内存中短暂保留。邀请二维码在本机生成。</p></div><details class="license"><summary>第三方许可与配音说明</summary><pre>' +
+    '<div class="prose"><p>《第零层》包含《雨夜筒子楼》和《散场以后》两章原创互动悬疑故事。人物、地点与事件均属虚构。</p><p>场景与角色采用 Three.js 实时绘制。部分角色纹理、纸张、手部、故事照片和结局插画由图像模型生成。环境声、脚步与机关声由 Web Audio 合成。普通话对白采用 Kokoro 82M v1.1-zh 离线合成。</p><p>剧情进度、代号、设置与通关记录保存在本机浏览器。联机房间数据只在服务器内存中短暂保留。邀请二维码在本机生成。</p></div><details class="license"><summary>第三方许可与配音说明</summary><pre>' +
       esc(licenses) +
       '</pre></details>',
     btn('back', '返回', 'primary'),
@@ -542,6 +761,7 @@ export function reading(s, id, still) {
       (!photo && still ? '<img alt="监控里的客厅" src="' + esc(still) + '"/>' : '<i></i>') +
       '</div>'
     : ''
+  const insert = s.mode === 'film' ? filmStill(id, s) : ''
   const lines = item.body.map((t) => '<p>' + esc(t) + '</p>').join('')
   return (
     '<div class="layer"><article class="evidence ' +
@@ -559,27 +779,45 @@ export function reading(s, id, still) {
     '</span></div><h2>' +
     esc(item.title) +
     '</h2><section>' +
+    insert +
     lines +
     '</section><footer>' +
     btn('back', '收起' + icon('next')) +
-    (['board', 'office-omen', 'callback', 'hatch'].includes(id) && !witnessed(s)
-      ? btn('track', icon('pin') + '追查敲门声', 'lead', 'witness')
-      : ['archive-seal', 'laundry-seal'].includes(id) && !hasTrue(s)
-        ? btn('track', icon('pin') + '追查名单', 'lead', 'truth')
-        : ['blueSlip', 'redSlip'].includes(id) && !s.notes.includes('supper')
-          ? btn('track', icon('pin') + '追查喜酒', 'lead', 'banquet')
-          : id === 'parcel' || id === 'reply'
-            ? btn(
-                'recorder',
-                icon('cassette') + (id === 'parcel' ? '播放答录带' : '听答录带背面'),
-                'lead listen-btn',
-                id === 'parcel' ? 'A' : 'B',
-              )
-            : '<small>已记入调查手册</small>') +
+    (s.mode === 'film' && ['stubs', 'trunkFilm'].includes(id) && !s.flags.locker
+      ? btn('track', icon('pin') + '追查原声', 'lead', 'sound')
+      : ['board', 'office-omen', 'callback', 'hatch'].includes(id) && !witnessed(s)
+        ? btn('track', icon('pin') + '追查敲门声', 'lead', 'witness')
+        : ['archive-seal', 'laundry-seal'].includes(id) && !hasTrue(s)
+          ? btn('track', icon('pin') + '追查名单', 'lead', 'truth')
+          : ['blueSlip', 'redSlip'].includes(id) && !s.notes.includes('supper')
+            ? btn('track', icon('pin') + '追查喜酒', 'lead', 'banquet')
+            : id === 'parcel' || id === 'reply'
+              ? btn(
+                  'recorder',
+                  icon('cassette') + (id === 'parcel' ? '播放答录带' : '听答录带背面'),
+                  'lead listen-btn',
+                  id === 'parcel' ? 'A' : 'B',
+                )
+              : '<small>已记入调查手册</small>') +
     '</footer></div></article></div>'
   )
 }
 export function choiceView(s) {
+  if (s.mode === 'film')
+    return frame(
+      heading('南纺工人礼堂　·　大门', '最后一场'),
+      '<div class="prose">' +
+        ticketArt(s, true) +
+        '<p>门外是父亲走过的那条街。门边有个开关，能把电影投到对面的白墙上。</p><blockquote>' +
+        (canExit(s)
+          ? '该让在场的人听见二十年前的对话了。'
+          : '原声还在放映间的铁柜里。' + btn('track', '回去找原声' + icon('next'), 'trail-link', 'sound')) +
+        '</blockquote></div>',
+      btn('back', '再看看') +
+        btn('ending', '带走底片', canExit(s) ? '' : 'primary', 'keepsake') +
+        (canExit(s) ? btn('ending', '向街坊放映', 'primary', 'floodlight') : ''),
+      'final-choice cinema-choice',
+    )
   const good = hasTrue(s)
   const testify = witnessed(s)
   return frame(
@@ -600,8 +838,9 @@ export function finished(s, info, memory, excerpt = null, revisit = false) {
   const won = memory || s.status === 'won'
   const key = memory || s.ending
   const data = endings[key]
+  const cinema = key === 'keepsake' || key === 'floodlight'
   const timeout = s?.reason === 'timeout'
-  const title = won ? data.headline : timeout ? '零点已过' : '留在了楼里'
+  const title = won ? data.headline : timeout ? '零点已过' : s?.mode === 'film' ? '空座上的人' : '留在了楼里'
   const message = won
     ? data.lines
     : [
@@ -609,20 +848,29 @@ export function finished(s, info, memory, excerpt = null, revisit = false) {
           ? '最后一班电梯已经离开。'
           : info
             ? '队伍中已经没有人能回应呼救。'
-            : '电筒滚到了角落里。水声很近，近得像是在耳朵里。',
-        s?.mode === 'story'
-          ? '用撬棍打断浸水者的扑击，或用信号弹击倒它。红衣怕手电光。'
-          : '注意调查手册中的目标房间，优先带走红色磁带。',
+            : s?.mode === 'film'
+              ? '检票钳响了一下。七排四座，多出一个和我一模一样的人。'
+              : '电筒滚到了角落里。水声很近，近得像是在耳朵里。',
+        s?.mode === 'film'
+          ? '用手电短暂照住引座员，再把垫圈扔向远处。撬棍打不中他。'
+          : s?.mode === 'story'
+            ? '用撬棍打断浸水者的扑击，或用信号弹击倒它。红衣怕手电光。'
+            : '注意调查手册中的目标房间，优先带走红色磁带。',
       ]
   let options = btn('return', '回主菜单')
   if (excerpt) options = btn('return', '换一段') + btn('retry', '重玩本段', 'primary')
   else if (info)
     options += info.host === info.id ? btn('backRoom', '回到房间', 'primary') : '<small>等待房主</small>'
   else if (!memory) {
-    if (won && revisit && s.mode === 'story') options += btn('revisit', '回到广播前', 'primary')
-    else if (!won && s.mode === 'story' && saved()) options += btn('continue', '从存档继续', 'primary')
-    else options += btn('retry', s.mode === 'story' ? '重新调查' : '再挑战一次', 'primary')
+    if (won && revisit && s.mode !== 'challenge')
+      options += btn('revisit', s.mode === 'film' ? '回到大门前' : '回到广播前', 'primary')
+    else if (!won && s.mode !== 'challenge' && saved(s.mode))
+      options += btn('continue', '从存档继续', 'primary', s.mode)
+    else options += btn('retry', s.mode !== 'challenge' ? '重新调查' : '再挑战一次', 'primary')
+    if (won && s.mode === 'story') options += btn('nextFilm', '第二章' + icon('next'), 'next-film')
   } else options = btn('back', '回到档案', 'primary')
+  if (won && !info && !excerpt && key !== 'escape' && photoReady() && !recollections().photo)
+    options += btn('darkroom', icon('movie') + '去暗房', 'listen-btn')
   if (key === 'witness' && won)
     options =
       btn('dispatch', icon('book') + '查存根', 'listen-btn') +
@@ -632,6 +880,7 @@ export function finished(s, info, memory, excerpt = null, revisit = false) {
     '<section class="epilogue ' +
     (won ? key : 'failure') +
     '"><div class="last-photo"><i></i></div>' +
+    (cinema ? finalFrame(key === 'floodlight') : '') +
     (won && ['dawn', 'witness'].includes(key) ? broadcast() : '') +
     (key === 'witness' ? lastTape() : '') +
     '<div class="last-write">' +
@@ -641,6 +890,7 @@ export function finished(s, info, memory, excerpt = null, revisit = false) {
     '</h2><div class="prose">' +
     message.map((l) => '<p>' + l + '</p>').join('') +
     '</div>' +
+    (!memory && issue(s?.daily) ? dailyRule(s.daily) : '') +
     (memory
       ? ''
       : '<div class="stats">' +
@@ -661,13 +911,13 @@ export function journal(s, p, tab, guide = true) {
   let page = ''
   const tabs = {
     map: '地图',
-    ...(s.mode === 'story' ? { trails: '案情' } : {}),
+    ...(s.mode !== 'challenge' ? { trails: '案情' } : {}),
     evidence: s.mode === 'challenge' ? '留言' : '线索',
     kit: '携带物',
   }
   if (tab === 'map') {
     page = floorMap(s, p, guide)
-  } else if (tab === 'trails' && s.mode === 'story') {
+  } else if (tab === 'trails' && s.mode !== 'challenge') {
     page = threadsView(s, p)
   } else if (tab === 'evidence' && s.mode === 'challenge') {
     page =
@@ -688,7 +938,7 @@ export function journal(s, p, tab, guide = true) {
         .join('') +
       '</section>'
   } else if (tab === 'evidence') {
-    const notes = noteOrder.filter((k) => s.notes.includes(k))
+    const notes = (s.mode === 'film' ? filmNoteOrder : noteOrder).filter((k) => s.notes.includes(k))
     page =
       '<div class="note-index">' +
       notes
@@ -702,7 +952,8 @@ export function journal(s, p, tab, guide = true) {
         : '<p class="rule">限时挑战不记录剧情线索。收齐五盘红色磁带，从 401 旁的电梯撤离。</p>')
   } else {
     const list = [
-      ['light', '手电筒', '持续照射红衣可以驱散她。'],
+      ['light', '手电筒', s.mode === 'film' ? '定住引座员，快挣脱时移开。' : '持续照射红衣可以驱散她。'],
+      ['washer', '金属垫圈', '朝远处抛出，用落地声引走追兵。每隔 ' + tossInterval(s) + ' 秒可再扔一次。'],
       ['med', '急救包 × ' + p.meds, '一次能恢复 58 点生命。'],
     ]
     if (s.mode === 'story') {
@@ -721,9 +972,24 @@ export function journal(s, p, tab, guide = true) {
         ])
       if (s.flags.archive) list.push(['cassette', '现场录音', '值班员偷偷保留下来的录音。'])
       if (s.flags.laundry) list.push(['book', '病员名册', '五个被人划掉的名字。'])
+    } else if (s.mode === 'film') {
+      list.push(['still', '夜场票 · 七排四座', '南纺工人礼堂，七月十五日。'])
+      list.push([
+        'movie',
+        '胶片　' + stripCount(s) + ' / 3',
+        s.flags.projected
+          ? '胶片已在放映机上循环播放。'
+          : s.flags.loaded
+            ? '三截已接好，等待放映。'
+            : '留意黄围巾、戏箱和修片簿。',
+      ])
+      if (s.flags.curtain) list.push(['still', '两张连座票', '叠在一起，能看见三处透光的票孔。'])
+      if (s.flags.locker) list.push(['cassette', '原始声带', '录有当晚的对话。'])
+      if (s.flags.returned) list.push(['still', '一条小纸鱼', '剪自电影票的一角。'])
     } else list.push(['cassette', '红色磁带　' + s.tapes + ' / 5', '队伍共享回收进度。'])
     page =
       '<div class="inventory">' +
+      sharedKit(s, p) +
       equipmentView(s, p) +
       (s.mode === 'story' && p.room !== 'refuge'
         ? btn(
@@ -741,7 +1007,15 @@ export function journal(s, p, tab, guide = true) {
       (p.room === 'refuge' ? [] : list)
         .map(
           ([ic, n, t]) =>
-            '<div>' + icon(ic) + '<section><strong>' + n + '</strong><p>' + t + '</p></section></div>',
+            '<div data-stock="' +
+            ic +
+            '">' +
+            icon(ic) +
+            '<section><strong>' +
+            n +
+            '</strong><p>' +
+            t +
+            '</p></section></div>',
         )
         .join('') +
       '</div></div>'
@@ -749,7 +1023,13 @@ export function journal(s, p, tab, guide = true) {
   return frame(
     heading(
       locationName(s, p.room),
-      s.mode === 'challenge' ? '回收记录' : p.room === 'refuge' ? '八岁的我' : chapters[chapter(s)],
+      s.mode === 'film'
+        ? filmChapters[chapter(s)]
+        : s.mode === 'challenge'
+          ? '回收记录'
+          : p.room === 'refuge'
+            ? '八岁的我'
+            : chapters[chapter(s)],
     ),
     choice('journalTab', tabs, tab) + page,
     '<small>' +

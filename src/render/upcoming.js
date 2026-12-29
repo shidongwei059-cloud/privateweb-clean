@@ -1,4 +1,5 @@
 import RoomWorker from '#room-worker'
+import { rememberUsher, warmUsher } from '../actors/usher.js'
 import { dist } from '../game/world.js'
 import { unpackRoom } from './room-model.js'
 import { hasSkin, rememberSkin, skinId } from '../actors/model.js'
@@ -8,6 +9,13 @@ import { hasSkin, rememberSkin, skinId } from '../actors/model.js'
 // a new build for every door passed during a sprint.
 export function suggestedRoom(s, p, options) {
   if (!s) return 'home'
+  if (s.mode === 'film' && p && !p.down && !p.hidden) {
+    const goal = options.find((o) => o.goal && o.dest)
+    if (goal) return goal.dest
+    if (p.room !== 'cinema') return 'cinema'
+    const near = options.find((o) => o.dest && dist(o, p) < 1.6)
+    return near?.dest || (!s.flags.trunk ? 'wings' : s.flags.projected ? 'foyer' : 'booth')
+  }
   if (!p || p.room !== 'hall' || p.down || p.hidden) return ''
   let next,
     closest = 2.1
@@ -30,6 +38,7 @@ export function upcoming() {
     active = '',
     requested = '',
     disabled = false,
+    usherPlanned = false,
     stop
   const ready = new Map()
   let figures = new Set(['drowned', 'bride', 'ally0', 'patient'])
@@ -72,7 +81,8 @@ export function upcoming() {
         worker.onmessageerror = fallback
         worker.onmessage = ({ data: { id, data } }) => {
           active = ''
-          if (id.startsWith('@')) rememberSkin(id.slice(1), data)
+          if (id === '@usher') rememberUsher(data)
+          else if (id.startsWith('@')) rememberSkin(id.slice(1), data)
           else if (requested === id || ready.size < capacity) {
             if (ready.size >= capacity) ready.delete(ready.keys().next().value)
             ready.set(id, data)
@@ -107,5 +117,12 @@ export function upcoming() {
     figures = new Set([...party, ...figures])
     pump()
   }
-  return { plan, take, cast }
+  function usher() {
+    if (usherPlanned) return
+    usherPlanned = true
+    warmUsher()
+    figures = new Set(['usher', ...figures])
+    pump()
+  }
+  return { plan, take, cast, usher }
 }

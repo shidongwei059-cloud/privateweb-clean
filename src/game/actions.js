@@ -1,3 +1,4 @@
+import { filmPrompt } from './film-route.js'
 import { asPoint, bearing, wrap, clamp, clear, dist, layouts, titles } from './world.js'
 import { names, locations, objective, unlocked } from './story.js'
 import { cups, feastActions, served, emptyCup, invitations, atTable } from './banquet.js'
@@ -26,6 +27,8 @@ export function available(s, p) {
       if (item !== 'tape' && p.picked.includes(room + key)) continue
       o.item = item
       label = '拾取' + equipment[item]
+    } else if (s.mode === 'film' && key !== 'hide') {
+      label = filmPrompt(s, p, o)
     } else if (key === 'exit') {
       label = room === 'zero' ? '乘电梯回四层' : '返回四楼外廊'
     } else if (key === 'lift') {

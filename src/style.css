@@ -578,11 +578,11 @@ button:active {
     --top: max(20px, env(safe-area-inset-top));
   }
   .front {
-    top: 18%;
+    top: max(calc(var(--top) + 50px), 15%);
     left: 9vw;
   }
   .front h1 img {
-    width: min(72vw, 53dvh);
+    width: min(72vw, 46dvh);
   }
   .title-stage {
     background:
@@ -593,11 +593,14 @@ button:active {
     font-size: 4vw;
   }
   .main-actions {
-    margin-top: 6dvh;
-    gap: 1.8dvh;
+    margin-top: 4dvh;
+    gap: 1.1dvh;
   }
   .title-option {
-    font-size: clamp(18px, 4.9vw, 30px);
+    font-size: clamp(18px, min(4.9vw, 3.6dvh), 30px);
+    line-height: 1.32;
+    min-height: max(38px, 7.1dvh);
+    padding-block: 2px;
   }
   .title-option small {
     font-size: 11px;
@@ -677,15 +680,64 @@ button:active {
     padding-block: 2px;
   }
 }
-@media (orientation: portrait) {
+@media (orientation: landscape) and (max-height: 365px) {
   .more-stories {
-    top: 11%;
+    top: 4.25%;
+  }
+  .more-stories h1 img {
+    width: min(32vw, 47dvh);
   }
   .more-stories .main-actions {
-    margin-top: 4.4dvh;
-    gap: 1dvh;
+    margin-top: 2dvh;
+  }
+}
+/* Browser chrome can leave less than 300px in landscape. Put the chapter
+   beside the brush lettering so all five rows remain separate tap targets. */
+@media (orientation: landscape) and (max-height: 306px) {
+  .front {
+    top: 4%;
+  }
+  .front .mast {
+    display: flex;
+    align-items: center;
+    gap: 2vw;
+  }
+  .front h1 img {
+    width: min(25vw, 45dvh);
+    margin-bottom: 0;
+  }
+  .front .subname {
+    margin-top: 0;
+  }
+  .front .subname i {
+    display: none;
+  }
+  .front .main-actions {
+    margin-top: 2dvh;
+    gap: 0.38dvh;
+  }
+  .front .title-option {
+    min-height: max(26px, 11dvh);
+    padding-block: 1px;
+  }
+}
+@media (orientation: portrait) {
+  .more-stories {
+    top: max(calc(var(--top) + 50px), 11%);
+  }
+  .more-stories .main-actions {
+    margin-top: 3.4dvh;
+    gap: 0.8dvh;
   }
   .more-stories .title-option {
-    min-height: 6.9dvh;
+    min-height: max(34px, 7dvh);
+  }
+}
+@media (orientation: portrait) and (max-height: 525px) {
+  .front h1 img {
+    width: min(65vw, 39dvh);
+  }
+  .front .main-actions {
+    margin-top: 2.3dvh;
   }
 }

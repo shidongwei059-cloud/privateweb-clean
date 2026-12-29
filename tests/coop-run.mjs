@@ -1,10 +1,57 @@
 // Run on demand with node --test tests/coop-run.mjs (real time, random layouts).
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { openCase, pair } from './coop-driver.js'
+import { dailySeed } from '../src/game/daily.js'
+import { openCase, pair, party } from './coop-driver.js'
 import { bearing } from '../src/game/world.js'
 import { answer } from '../src/game/story.js'
+import { filmAnswer, filmDevices, filmNoteOrder } from '../src/game/film.js'
 
+test('the live room hands a flare and a medkit to a nearby partner', { timeout: 15000 }, async (t) => {
+  const [a, b] = await pair(t, 'film', 'normal')
+  a.action('give', b.id, 'ammo')
+  const seeReceipt = (_, p) => p.ammo === 3
+  await b.see(seeReceipt)
+  b.action('give', a.id, 'meds')
+  for (const p of [a, b]) {
+    const done = await p.see((s) => s.players[a.id].meds === 2)
+    assert.equal(done.players[b.id].meds, 0)
+    assert.equal(done.players[a.id].ammo, 1)
+    assert.equal(done.players[b.id].ammo, 3)
+    assert.equal(done.events.filter((e) => e.type === 'give').length, 2)
+  }
+})
+test(
+  'all four players divide the daily map and escape with one common result',
+  { timeout: 100000 },
+  async (t) => {
+    const team = await party(t, 4, 'challenge', 'calm', true)
+    const first = team[0].state
+    assert.ok(Number.isInteger(first.daily))
+    assert.equal(first.seed, dailySeed(first.daily))
+    const rooms = first.case.challengeRooms
+    await Promise.all(
+      team.map(async (p, index) => {
+        for (let i = index; i < rooms.length; i += 4) {
+          const key = rooms[i]
+          await p.go(key)
+          const item = Object.keys(p.state.loot[key]).find((k) => p.state.loot[key][k] === 'tape')
+          await p.use(item, (s) => !s.loot[key][item])
+        }
+        await p.go('hall')
+        await p.see((s) => s.tapes === 5, 42)
+      }),
+    )
+    await team[0].use('lift', (s) => s.status === 'won')
+    const results = await Promise.all(team.map((p) => p.see((s) => s.status === 'won')))
+    for (const s of results) {
+      assert.deepEqual(s, results[0])
+      assert.equal(s.ending, 'escape')
+      assert.equal(s.daily, first.daily)
+      assert.ok(s.remaining > 0)
+    }
+  },
+)
 async function finish(a, b, ending) {
   await Promise.all([a, b].map((p) => p.phase('ended')))
   const [won, other] = await Promise.all([a, b].map((p) => p.see((s) => s.status === 'won')))
@@ -169,12 +216,77 @@ test(
     b.action('track', undefined, 'banquet')
     await a.see((s) => s.players[b.id].track === 'banquet')
     await Promise.all([a.use('blueCup', (s) => s.flags.blueCup), b.use('redCup', (s) => s.flags.redCup)])
-    await b.see((s) => s.flags.redCup && s.flags.blueCup)
-    assert.equal(b.state.events.filter((e) => e.type === 'seat' && e.both).length, 1)
+    // Neither socket is guaranteed to receive the shared table first. Both
+    // must see the two place cards before the host can inspect the bowls.
+    const seated = await Promise.all([a, b].map((peer) => peer.see((s) => s.flags.redCup && s.flags.blueCup)))
+    for (const s of seated) assert.equal(s.events.filter((e) => e.type === 'seat' && e.both).length, 1)
     await a.use('supper', (s) => s.notes.includes('supper'))
     await b.see((s) => s.notes.includes('supper'))
-    assert.equal(b.state.notes.filter((id) => id === 'supper').length, 1)
+    for (const s of [a.state, b.state]) {
+      assert.equal(s.notes.filter((id) => id === 'supper').length, 1)
+      assert.equal(s.players[a.id].track, 'main')
+      assert.equal(s.kills, 1)
+    }
+  },
+)
+
+test(
+  'two investigators split up backstage, recover the sound and finish the screening',
+  { timeout: 145000 },
+  async (t) => {
+    const [a, b] = await pair(t, 'film')
+    const door = (who, key, room) => who.use(key, (_, p) => p.room === room)
+    async function assemble(who, key) {
+      await who.use(key, (s) =>
+        s.events.some((e) => e.type === 'mechanism' && e.id === who.id && e.key === key),
+      )
+      who.action('solve', key, filmAnswer(who.state, key))
+      await who.see((s) => s.flags[filmDevices[key][0]])
+    }
+    a.action('toss')
+    await b.see((s) => s.players[a.id].toss?.landed)
+    assert.ok(!b.state.players[b.id].toss)
+    await Promise.all([
+      a.use('counter', (s) => s.flags.openBox),
+      b.use('board', (s) => s.notes.includes('playbill')),
+    ])
+    await b.see((s) => s.flags.openBox)
+    await assemble(b, 'breaker')
+    await a.see((s) => s.flags.power)
+    b.action('track', undefined, 'sound')
+    await a.see((s) => s.players[b.id].track === 'sound')
     assert.equal(a.state.players[a.id].track, 'main')
-    assert.equal(b.state.kills, 1)
+    await Promise.all([a, b].map((member) => door(member, 'cinema', 'cinema')))
+    await Promise.all([
+      (async () => {
+        await door(a, 'wings', 'wings')
+        await a.use('rope', (s) => s.flags.curtain)
+        await a.use('list', (s) => s.notes.includes('order'))
+        await assemble(a, 'mirror')
+        await assemble(a, 'trunk')
+        await door(a, 'exit', 'cinema')
+      })(),
+      (async () => {
+        await b.use('seat', (s) => s.flags.seat)
+        await door(b, 'booth', 'booth')
+        await b.use('desk', (s) => s.notes.includes('edit'))
+        await b.see((s) => s.flags.curtain, 32)
+        await assemble(b, 'locker')
+        await b.see((s) => s.flags.trunk, 39)
+        await assemble(b, 'splicer')
+        await b.use('projector', (s) => s.flags.projected)
+        await door(b, 'exit', 'cinema')
+      })(),
+    ])
+    await a.see((s) => s.flags.projected)
+    await a.use('screen', (s) => s.flags.mic)
+    await b.see((s) => s.flags.mic)
+    await b.use('seat', (s) => s.flags.returned)
+    await a.see((s) => s.flags.returned)
+    assert.deepEqual([...a.state.notes].sort(), [...filmNoteOrder].sort())
+    await door(b, 'exit', 'foyer')
+    await b.use('exit', (s) => s.events.some((e) => e.type === 'choice' && e.id === b.id))
+    b.action('choose', 'exit', 'floodlight')
+    await finish(a, b, 'floodlight')
   },
 )

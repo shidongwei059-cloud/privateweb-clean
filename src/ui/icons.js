@@ -1,4 +1,8 @@
 const icons = {
+  washer:
+    '<circle cx="15" cy="14.5" r="6.6"/><circle cx="15" cy="14.5" r="3"/><path d="m2 7 5 3M8 3l3 3m-9 8h3"/>',
+  movie: '<path d="M3 4h18v16H3zM3 8h18M3 16h18M8 4v4m8-4v4M8 16v4m8-4v4"/>',
+  flip: '<path d="M4 9a8 8 0 1 1 1 8M4 3v6h6"/>',
   gun: '<path d="m2 6 18-1v6h-8l-1.4 3.6H8l-1.7 5.3H2l2.3-9L2 10zm6 8.6 1-4m9-5.3V11m3-6v6M4.2 8h7"/>',
   bar: '<path d="M2.3 21.7 3 18l13-14c1.8-2 4-2 5.4-.7 1.8 1.8.5 4.2-2.1 5.4l-1-1.4.9-1.2L5.1 21zM7.3 13.4l2 1.9M12 8.4l2.1 2"/>',
   swap: '<path d="M2 8h18l-4-4M22 16H4l4 4"/>',

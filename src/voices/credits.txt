@@ -1,7 +1,9 @@
 《第零层》普通话配音
 
-林晚、父亲、陈师傅、陈雨、四位病人、童年林澈和成年林澈的对白使用本地语音合成。各角色音色由多个普通话预设混合而成。
-对白经手工标音、节奏及语调调整。电话杂音、楼道广播、录音带失真及回声为本作制作。
+两章普通话对白均在本地合成。各角色的音色由多种普通话预设混合而成，逐句标音并调整节奏、语调和呼吸。
+《散场以后》沿用陈雨和父亲陈有生（陈师傅）的音色。礼堂里还有值班员、方婶、放映员、报信人、许主任和检票员方顺德的声音。
+暗房中的陈雨和成年林澈沿用两人在第一章的音色。
+电话杂音、楼道广播、录音带失真、礼堂回声、胶片声带的底噪和对白中的检票钳声等音效均为本作制作。
 
 Mandarin dialogue in 第零层
 
@@ -9,17 +11,28 @@ Original game dialogue, synthesized offline with Kokoro v1.1-zh.
 Lin Wan (call, line, tape, here, parcel, door, veil, roll, knockback, homeward,
 tape5, window, promise, supper, towel, table) uses a custom blend of zf_007,
 zf_018 and zf_026.
-Chen (reply, warn, callback, hatch, outside, noodles, warm) combines zm_010,
-zm_011 and zm_012.
-Chen Yu (parcelback, aftershift, opened) combines zf_002, zf_004, zf_001
+Chen Yousheng (reply, warn, callback, hatch, outside, noodles, warm, yuTicket,
+microphone, fish, passBy) combines zm_010, zm_011 and zm_012.
+Chen Yu (parcelback, aftershift, opened, inTheatre, scarf, crank, frame,
+lightsOut, microphone, nearAisle, printYu) combines zf_002, zf_004, zf_001
 and zm_010.
 Zhao Guifen (tape1) combines zf_026, zf_002 and zf_004.
 Wang Xingfa (tape2) combines zm_025, zm_012 and zm_011.
 He Suyun (tape3) and the patient (flower, badge) use zf_018, zf_001 and zf_007.
 Gu Ping (tape4) combines zm_012, zm_025 and zf_004.
 Young Lin Che (glass, snail) combines zf_018, zf_001, zf_002 and zm_012.
-Adult Lin Che (testify, called) combines zm_011, zm_025 and zm_010.
+Adult Lin Che (testify, called, printReply) combines zm_011, zm_025 and zm_010.
 The father (birthday, lie, absolve) combines zm_012, zm_010 and zm_025.
+
+Additional voices in 散场以后
+
+The attendant (punch, nightRules) combines zm_011, zm_025 and zm_010.
+Mrs. Fang (reverse) combines zf_026, zf_002 and zf_004.
+The projectionist (sitTogether, repair) combines zm_025, zm_012 and zm_011.
+The messenger (westDoor) combines zf_018, zf_001 and zf_007.
+Director Xu (westDoor) combines zm_012, zm_010 and zm_025.
+Fang Shunde (westDoor, runItAgain) combines zm_025, zm_010 and zm_012.
+
 The voices use hand-specified phonetics, adjusted timing and intonation, and
 original sound processing. Only the rendered MP3s are included in the game.
 

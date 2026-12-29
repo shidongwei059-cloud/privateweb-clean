@@ -214,6 +214,7 @@ export function controls({ canvas, stick, knob, settings, command, playing, assi
       KeyJ: 'journal',
       KeyE: 'use',
       KeyF: 'torch',
+      KeyC: 'toss',
       KeyH: 'heal',
       KeyQ: 'swap',
       Digit1: 'equipGun',

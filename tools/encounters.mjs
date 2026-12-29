@@ -7,6 +7,7 @@ import { bearing, clear, locationName } from '../src/game/world.js'
 import { targeting } from '../src/game/actions.js'
 import { watching } from '../src/render/patient.js'
 import { testingPlayer } from '../tests/journey.js'
+import { screeningRoute } from '../tests/film-route.js'
 import { witnessRoute } from '../tests/witness-route.js'
 import { serializeCase, deserializeCase } from '../src/game/transfer.js'
 
@@ -86,7 +87,27 @@ export function encounters() {
     '三支喜烛都亮了。红衣就在前方，信号弹只能暂时拦住她。',
     '进入时手电已经打开。保持光束对准红衣，等她消失后再移开。',
   )
-  return { photo: entries.photo, curtain: entries.curtain, veil: entries.veil, chase: entries.chase }
+  walk.wait(4.3)
+  walk.go('laundry')
+  walk.approach('omen')
+  for (let i = 0; i < 12; i++) step(game, 0.04, { 1: { yaw: 0.073, pitch: 0.16, x: 0, z: -0.76 } })
+  walk.approach('omen')
+  assert.ok(game.nextThreat - game.time > 23)
+  assert.ok(!game.enemies.some((e) => e.room === p.room && !e.dead))
+  capture(
+    'linen',
+    '白大褂',
+    '看看衣襟内侧的字，读完后不要移开目光',
+    '洗衣房里没人，那件白大褂的领口却一直往下滴水。',
+    '按 E 或点手掌查看衣服。读完把字条放下，看着胸口的口袋。',
+  )
+  return {
+    photo: entries.photo,
+    curtain: entries.curtain,
+    linen: entries.linen,
+    veil: entries.veil,
+    chase: entries.chase,
+  }
 }
 
 // The extra set is deliberately behind a spoiler warning. Checkpoints come
@@ -145,5 +166,73 @@ export function previewChapters() {
     state: deserializeCase(serializeCase(g)),
   }
   const { chest, phone, refuge, reply } = scenes
-  return [scares, { chest, phone, banquet, refuge, reply }]
+  return [scares, { chest, phone, banquet, refuge, reply }, pictureHouse()]
+}
+// The projection booth and wardrobe are ordinary checkpoints. For the last
+// two scenes keep the live clock, the actual projection and the original AI.
+function pictureHouse() {
+  const entries = {}
+  const lines = {
+    breaker: [
+      '夜场门票',
+      '检票口的灯全熄了，值班人把密码写在了排片表上。',
+      '按 E 或点手掌检查电闸。滑动铜轮配出夜场的开映时间，就能走进观众厅。',
+    ],
+    mirror: [
+      '镜子背面',
+      '剧团后台有一面化妆镜。有人趁热气未散，在玻璃上写了几个字。',
+      '按 E 或点手掌调查镜子。按住镜面来回擦，用镜子上的提示打开对面的戏箱。',
+    ],
+    splicer: [
+      '接片台',
+      '三截胶片被倒着装回了片盒。修片簿里记着当晚的先后顺序。',
+      '调查接片台。点两张画面交换位置，翻转胶片，白色声轨要在下面。',
+    ],
+    matinee: [
+      '午夜放映',
+      '这段放映会揭开部分真相。父亲答应要陪你看完的电影，换了一个片尾。',
+      '可以站在过道看完一轮。要回应点名，走到银幕前调查话筒。',
+    ],
+    usher: [
+      '检票钳',
+      '引座员摘不下蒙住眼睛的票纸。现在他正循着说话声往你这边来。',
+      '短暂照住他的脸，纸发烫时移开手电。朝远处按 C 或点圆环扔出垫圈，趁机离开。',
+    ],
+  }
+  function keep(name, state) {
+    const [title, lead, action] = lines[name]
+    state.events = []
+    entries[name] = {
+      title,
+      lead,
+      action,
+      story: true,
+      location: locationName(state, state.players[1].room),
+      state,
+    }
+  }
+  screeningRoute(254, {
+    difficulty: 'normal',
+    inspect: (label, s) => {
+      if (label.startsWith('at-') && Object.hasOwn(lines, label.slice(3))) {
+        const name = label.slice(3)
+        const state = deserializeCase(serializeCase(s))
+        assert.equal(targeting(state, state.players[1])?.key, name)
+        keep(name, state)
+      } else if (label === 'in-cinema' && s.flags.projected) {
+        const state = structuredClone(s)
+        step(state, 0.04, { 1: { yaw: -0.27, pitch: 0.12 } })
+        keep('matinee', state)
+      } else if (label === 'screen') {
+        const state = structuredClone(s),
+          p = state.players[1]
+        const usher = state.enemies.find((e) => e.type === 'usher' && !e.dead)
+        assert.ok(usher && clear(p.room, p, usher))
+        step(state, 0.04, { 1: { yaw: bearing(p, usher), pitch: 0.02 } })
+        keep('usher', state)
+      }
+    },
+  })
+  assert.equal(Object.keys(entries).length, 5)
+  return entries
 }

@@ -153,3 +153,41 @@ test('footsteps pan with the listener and stop after death or leaving the room',
   update(game, p)
   assert.equal(sounds.length, 1)
 })
+
+test('the flare mechanism follows simulation time, spent shells, swaps and remote positions', () => {
+  const clicks = []
+  const update = movementSounds({ cue: (...args) => clicks.push(args) })
+  const p = {
+    id: 1,
+    room: 'hall',
+    x: 0,
+    z: 0,
+    yaw: 0,
+    weapon: 'gun',
+    ammo: 2,
+    lastSwap: -10,
+    lastPry: -10,
+    lastFire: 1,
+    nextShot: 2,
+  }
+  const s = { seed: 12, players: { 1: p }, enemies: [] }
+  function frame(...times) {
+    for (const time of times) update({ ...s, time }, p)
+    return clicks.splice(0).map((a) => a[0])
+  }
+  assert.deepEqual(frame(0, 1, 1.23, 1.23, 1.36, 1.65, 1.84, 2), ['breech', 'eject', 'insert', 'closeBreech'])
+  Object.assign(p, { ammo: 0, lastFire: 2, nextShot: 3 })
+  assert.deepEqual(frame(2.24, 2.38, 2.66, 2.87), ['breech', 'eject', 'closeBreech'])
+  Object.assign(p, { ammo: 4, lastFire: 3, nextShot: 4 })
+  assert.deepEqual(frame(3.24), ['breech'])
+  Object.assign(p, { lastSwap: 3.25 })
+  assert.deepEqual(frame(3.36, 3.67, 3.84), [])
+  s.team = true
+  s.players[2] = { ...p, id: 2, x: 1.4, lastFire: 4, nextShot: 5 }
+  update({ ...s, time: 4.23 }, p)
+  assert.equal(clicks[0][0], 'breech')
+  assert.ok(clicks[0][1] > 0 && clicks[0][2] < 0.5)
+  clicks.length = 0
+  s.players[2].room = 'home'
+  assert.deepEqual(frame(4.36, 4.67, 4.83), [])
+})

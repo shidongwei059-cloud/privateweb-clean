@@ -121,6 +121,7 @@ export function prybar() {
     } finally {
       renderer.autoClear = old
     }
+    return true
   }
   return { draw }
 }

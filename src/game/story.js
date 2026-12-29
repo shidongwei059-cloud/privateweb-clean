@@ -1,3 +1,5 @@
+import { filmAnswer, filmNames, filmNote, filmEndings, filmChapter, buildFilm } from './film.js'
+import { filmObjective } from './film-route.js'
 import { doorNumber, titles, floorRooms, entrance } from './world.js'
 import { feastActions, feastNames, feastNote, seating, emptyCup, invitations, atTable } from './banquet.js'
 import { memories, memoryNames, memoryGoal } from './memory.js'
@@ -8,7 +10,7 @@ export function formatTime(t) {
   return two(Math.floor(seconds / 60)) + ':' + two(seconds % 60)
 }
 export const difficulties = { calm: '寻迹', normal: '惊魂', nightmare: '梦魇' }
-export const modes = { story: '剧情战役', challenge: '限时挑战' }
+export const modes = { story: '雨夜筒子楼', film: '散场以后', challenge: '限时挑战' }
 export const tracks = ['main', 'truth', 'witness', 'banquet']
 
 // Derive the number without consuming the room generator. Existing seeds
@@ -42,6 +44,7 @@ export const candles = ['雨', '月', '灯']
 export const pulseWords = ['屋檐在哭，黑瓦盛不住水。', '银盘在云后，缺了一角。', '值夜人走了，火还守着窗。']
 export const machineButtons = ['左', '右']
 export function buildCase(s) {
+  if (s.mode === 'film') return buildFilm(s, shuffle, pick)
   const doors = shuffle(s, [401, 402, 403, 405, 406])
   // Keep the first trip to the duty office near the home, but vary both directions.
   const near = pick(s, [403, 405])
@@ -84,6 +87,7 @@ export function buildCase(s) {
   }
 }
 export function answer(s, id) {
+  if (s.mode === 'film') return filmAnswer(s, id)
   const c = s.case
   switch (id) {
     case 'callback':
@@ -139,6 +143,7 @@ export const noteOrder = [
   'reply',
 ]
 export const names = {
+  ...filmNames,
   intro: '拆迁通知',
   parcel: '寄给我的工具袋',
   home: '全家福',
@@ -177,6 +182,7 @@ export const locations = {
   zero: '应急广播台',
 }
 export function note(s, id) {
+  if (Object.hasOwn(filmNames, id)) return filmNote(s, id)
   if (Object.hasOwn(feastNames, id)) return feastNote(id, s)
   if (Object.hasOwn(memories, id)) {
     const [title, sub, ...body] = memories[id]
@@ -353,6 +359,7 @@ export function note(s, id) {
   return { title: names[id] ?? names.intro, sub, body }
 }
 export const endings = {
+  ...filmEndings,
   witness: {
     headline: '门外的人',
     seal: '作证',
@@ -396,6 +403,7 @@ export const endings = {
   },
 }
 export function chapter(s) {
+  if (s.mode === 'film') return filmChapter(s)
   const f = s.flags
   if (f.valveA && f.valveB) return 5
   if (f.down) return 4
@@ -419,6 +427,7 @@ function stepRoom(s, p, r, spot, label) {
   return { room: r, spot: 'exit', label: '回外廊 · 前往 ' + doorNumber(s, r) + ' ' + titles[r] }
 }
 export function objective(s, p) {
+  if (s.mode === 'film') return filmObjective(s, p)
   const { flags: f, notes } = s,
     here = p.room
   if (here === 'refuge') return memoryGoal(s, p)

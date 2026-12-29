@@ -2,7 +2,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 const root = new URL('../', import.meta.url)
 const read = async (path) => (await readFile(new URL(path, root), 'utf8')).trim().replaceAll('\r\n', '\n')
-const parts = ['第零层 · 雨夜筒子楼\nThird-party notices for the game and its server']
+const parts = ['第零层 · 南纺旧事\nThird-party notices for the game and its server']
 for (const [name, role] of [
   ['three', 'WebGL rendering, geometry, and animation'],
   ['uqr', 'Local QR code generation'],

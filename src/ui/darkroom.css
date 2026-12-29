@@ -1,0 +1,451 @@
+.new-roll {
+  padding: 1px 4px;
+  border: 1px solid #bf7155;
+  color: #efa486;
+  font-size: 0.82em;
+}
+.darkroom-file:not(:disabled) {
+  color: var(--gold);
+}
+dialog.darkroom {
+  margin: 0;
+  padding: 0;
+  border: none;
+  max-width: none;
+  max-height: none;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  color: var(--paper);
+  background:
+    radial-gradient(ellipse at 14% 28%, #8c4d3038 2%, transparent 60%),
+    linear-gradient(135deg, #302a20e0, #171915ed 49%, #0e1312e8),
+    var(--paper-fabric) left bottom / 222% 222%;
+}
+.darkroom[data-stage='wet'],
+.darkroom[data-stage='focus'] {
+  background:
+    radial-gradient(ellipse at 27% 24%, #be412f52, transparent 56%),
+    linear-gradient(135deg, #3b120eec, #230f0de8 56%, #110606f4),
+    var(--paper-fabric) left bottom / 222% 222%;
+}
+.darkroom::backdrop {
+  background: #090908;
+}
+.darkroom[open] {
+  display: grid;
+  place-items: center;
+}
+.dark-close {
+  position: fixed;
+  top: var(--top);
+  right: var(--rx);
+  z-index: 3;
+}
+.dark-bench {
+  width: min(calc(100% - var(--sx) - var(--rx)), 1340px);
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: min(4.7vw, 68px);
+  align-items: center;
+  justify-content: center;
+}
+.enamel {
+  position: relative;
+  container-type: inline-size;
+  width: min(100%, 99dvh);
+  justify-self: center;
+  perspective: 1000px;
+}
+.print-tag {
+  font: 600 1.72cqw/1.6 var(--serif);
+  position: absolute;
+  width: max-content;
+  left: 50%;
+  bottom: 1.07%;
+  color: #20231f;
+  transform: translateX(-50%);
+  opacity: 0.71;
+}
+.print-tray {
+  touch-action: none;
+  position: relative;
+  padding: 6% 5%;
+  border-radius: 4.6cqw;
+  background: linear-gradient(130deg, #b9af89, #817156 42%, #534a36);
+  box-shadow:
+    inset 0.15cqw 0.23cqw 0.2cqw #d7cdad,
+    inset -0.15cqw -0.2cqw 0.21cqw #32291b,
+    0 0.5cqw 0.84cqw #0b0e0b,
+    0 2cqw 5cqw #0009;
+  transform: rotateX(-2deg) rotateZ(-1.5deg) rotateY(var(--tilt, 0deg));
+  transition: transform 0.29s;
+  perspective: 1400px;
+}
+.print-tray::before {
+  content: '';
+  position: absolute;
+  inset: 4.9% 2.8%;
+  border-radius: 2.4cqw;
+  box-shadow:
+    inset 0.3cqw 0.41cqw 1.14cqw #060606ec,
+    0.11cqw 0.13cqw 0.24cqw #f6dbacaa;
+  background: linear-gradient(135deg, #24231e, #4c4334 33%, #28231b);
+}
+.print-paper {
+  position: relative;
+  aspect-ratio: 1.41;
+  transform-style: preserve-3d;
+  transition: transform 0.68s cubic-bezier(0.33, 0.13, 0.29, 1);
+}
+.print-front,
+.print-back {
+  padding: 2.27% 2.27% 0;
+  background: #f2e8d8;
+  color: #594a38;
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  box-shadow: 0 0.39cqw 0.79cqw #0b0907c4;
+}
+.print-front small {
+  display: block;
+  margin: 0.53cqw 1.1cqw;
+  text-align: right;
+  font: 600 1.5cqw var(--mono);
+  letter-spacing: 0.22em;
+  opacity: 0.62;
+}
+.print-image,
+.print-overlay,
+.print-details {
+  position: relative;
+  overflow: hidden;
+}
+.print-image img {
+  width: 100%;
+  display: block;
+}
+.print-overlay,
+.print-details {
+  position: absolute;
+  inset: 0;
+}
+.print-overlay,
+.print-details {
+  display: none;
+}
+.darkroom[data-stage='focus'] .print-image img {
+  filter: grayscale(1) invert(1) blur(var(--defocus));
+}
+.darkroom[data-stage='focus'] .print-overlay {
+  display: block;
+  background: linear-gradient(#9c281f, #f08461, #9c281f);
+  mix-blend-mode: multiply;
+  box-shadow: inset 0 0 12cqw 1cqw #270200de;
+}
+.darkroom[data-stage='focus'] .print-tray {
+  background: #241e1a;
+  box-shadow:
+    inset 0 0.3cqw 0.21cqw #90614b,
+    0 0.6cqw 2cqw #110402;
+}
+.darkroom[data-stage='focus'] .print-front {
+  background: #151312;
+}
+.darkroom[data-stage='focus'] .print-front small {
+  color: #eca577;
+}
+.darkroom[data-stage='wet'] .print-tray {
+  background: linear-gradient(138deg, #e37855, #af482c 41%, #55291a);
+  cursor: grab;
+}
+.darkroom[data-stage='wet'] .print-tray:active {
+  cursor: grabbing;
+}
+.darkroom[data-stage='wet'] .print-front {
+  background: #ec9e76;
+}
+.darkroom[data-stage='wet'] .print-image img {
+  opacity: var(--inked, 0);
+  mix-blend-mode: multiply;
+  filter: grayscale(1);
+  transition: opacity 0.2s;
+}
+.darkroom[data-stage='wet'] .print-tray::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 5% 3%;
+  border-radius: 2.5cqw;
+  background:
+    linear-gradient(
+      103deg,
+      #2d0b0577,
+      transparent 15%,
+      transparent calc(var(--wave) - 18%),
+      #ffdb9e52 var(--wave),
+      transparent calc(var(--wave) + 7%),
+      transparent 82%,
+      #47120244
+    ),
+    repeating-radial-gradient(
+      ellipse farthest-side at var(--wave) 12%,
+      #feefd01f,
+      transparent 12%,
+      transparent 27%
+    );
+  box-shadow: inset 0.39cqw 0.54cqw 0.77cqw #270504aa;
+}
+.darkroom:is([data-stage='front'], [data-stage='back']) .print-tray {
+  box-shadow: none;
+  background: none;
+  transform: rotate(-1.4deg) scale(1.068);
+}
+.darkroom:is([data-stage='front'], [data-stage='back']) .print-tray::before,
+.darkroom:is([data-stage='front'], [data-stage='back']) .print-tag {
+  display: none;
+}
+.darkroom[data-stage='back'] .print-paper {
+  transform: rotateY(180deg);
+}
+.darkroom[data-stage='front'] .print-details {
+  display: block;
+}
+.print-details button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  min-width: 38px;
+  width: 12%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+.print-details [data-print='nurse'] {
+  top: 43%;
+  left: 25%;
+}
+.print-details [data-print='worker'] {
+  top: 45%;
+  left: 79%;
+}
+.print-details [data-print='star'] {
+  top: 80.7%;
+  left: 51.8%;
+}
+.print-details [data-print='soda'] {
+  top: 81%;
+  left: 6%;
+}
+.print-details i {
+  display: block;
+  width: clamp(15px, 3.2cqw, 26px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px #321b15a6,
+    inset 0 0 0 1.5px #f5e7be,
+    0 0 1.6cqw #432819d9;
+  background: radial-gradient(circle, #fff5d8 15%, #60391a63 24%, #8e5c3740);
+}
+.print-details button:is(:hover, [aria-pressed='true'], :focus-visible) i {
+  outline: 2px solid #802d18;
+  outline-offset: 4px;
+}
+.print-back {
+  background:
+    linear-gradient(138deg, #ffefd3de, #f6e2bcd6),
+    var(--paper-fabric) left bottom/218% 218%;
+  transform: rotateY(180deg);
+  font: 600 3.15cqw/1.68 var(--serif);
+  color: #293940;
+  padding: 4.6% 8%;
+}
+.print-note {
+  transform: rotate(-1.4deg);
+}
+.print-note div {
+  border-bottom: 1px solid #59493555;
+  padding-bottom: 1.6%;
+  font: 600 2.1cqw/1.7 var(--serif);
+  letter-spacing: 0.15em;
+  color: #775b43;
+}
+.print-note div i {
+  float: right;
+  font: 2.05cqw/1.7 var(--mono);
+}
+.print-note p {
+  margin: 4.3% 0;
+}
+.print-note strong {
+  display: block;
+  text-align: right;
+  font-size: 3.68cqw;
+}
+.print-note small {
+  position: absolute;
+  bottom: 1%;
+  left: 2%;
+  color: #933622;
+  border: 0.22cqw solid;
+  font: 600 2.2cqw/1 var(--mono);
+  padding: 1.8% 1.9%;
+  transform: rotate(-5deg);
+  opacity: 0.85;
+}
+.print-post {
+  border-top: 1px dashed #78614580;
+  color: #5a4533;
+  font: 2.35cqw/1.6 var(--serif);
+  margin-top: 5%;
+  padding-top: 2.7%;
+}
+.print-post b {
+  margin-right: 1em;
+}
+.print-tasks details {
+  font-size: 14px;
+  line-height: 1.62;
+  color: var(--paper);
+  margin: 6px 0;
+}
+.print-tasks summary {
+  color: var(--gold);
+  cursor: pointer;
+}
+.print-tasks details p {
+  margin: 0.65em 0;
+}
+.print-tasks details p:last-child {
+  color: #dcc0a1;
+}
+.print-work {
+  max-height: 88dvh;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.print-work header {
+  margin-right: 34px;
+}
+.print-work h2 {
+  font: 600 clamp(24px, 2.4vw, 38px)/1.5 var(--serif);
+  margin: 0.24em 0 0.55em;
+  letter-spacing: 0.1em;
+}
+.print-work small,
+.print-work output {
+  display: block;
+  color: var(--gold);
+  font: clamp(13px, 1.1vw, 16px)/1.6 var(--sans);
+  letter-spacing: 0.08em;
+}
+.print-story {
+  font: clamp(16px, 1.4vw, 21px)/1.95 var(--serif);
+  margin: 0.7em 0;
+}
+.print-tasks {
+  margin: 5% 0 7%;
+}
+.focus-dial input {
+  width: 100%;
+  cursor: ew-resize;
+  appearance: none;
+  background:
+    repeating-linear-gradient(to right, #ad956c66 0 1px, transparent 1px 2%) left center/100% 32% no-repeat,
+    repeating-linear-gradient(to right, #cabc954d 0 1px, transparent 1px 10%) left center/100% 60% no-repeat,
+    linear-gradient(#94857122, transparent 91%);
+  border: 1px solid var(--line);
+  height: 48px;
+  margin: 0;
+  accent-color: #f3d5af;
+}
+.focus-dial input::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 44px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, #d4b798, #8c6c4c 40%, #2d1004 40%, #2d1004 60%, #8c6c4c 60%, #d4b798);
+}
+.bath-track {
+  margin: 0.9em 0;
+  height: 4px;
+  background: #31130f;
+}
+.bath-track i {
+  display: block;
+  height: 100%;
+  background: #f2b999;
+}
+.print-work footer {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.darkroom.still * {
+  transition: none !important;
+}
+@media (orientation: landscape) and (max-height: 560px), (max-width: 950px) {
+  .dark-bench {
+    grid-template-columns: 1.3fr 1fr;
+    gap: 3.3vw;
+  }
+  .print-work h2 {
+    font-size: clamp(19px, 3vw, 25px);
+    margin: 0.25em 0 0.39em;
+  }
+  .print-story {
+    font-size: clamp(13px, 1.88vw, 16px);
+    line-height: 1.64;
+  }
+  .print-work small,
+  .print-work output {
+    font-size: clamp(11px, 1.6vw, 13px);
+    letter-spacing: 0.03em;
+  }
+  .print-work footer {
+    gap: 6px;
+  }
+  .print-tasks {
+    margin: 3.5% 0 5%;
+  }
+  .focus-dial input {
+    height: 37px;
+  }
+  .focus-dial input::-webkit-slider-thumb {
+    height: 34px;
+  }
+  .print-work .action {
+    font-size: clamp(12px, 1.74vw, 15px);
+    padding: 6px 8px;
+    min-height: 36px;
+    gap: 4px;
+    letter-spacing: 0;
+  }
+  .print-work .action .ic {
+    width: 14px;
+    height: 14px;
+  }
+  .dark-close.icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+}
+@media (orientation: portrait) {
+  .dark-bench {
+    grid-template-columns: 1fr;
+    gap: 1dvh;
+    max-height: 96dvh;
+    overflow: auto;
+  }
+  .enamel {
+    width: min(100%, 58dvh);
+  }
+  .print-work {
+    max-height: none;
+    padding: 3vw 5vw;
+  }
+  .print-tasks {
+    margin: 2.5% 0 4%;
+  }
+}

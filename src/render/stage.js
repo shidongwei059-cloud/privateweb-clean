@@ -6,12 +6,19 @@ import { cast } from './cast.js'
 import { frights } from './frights.js'
 import { warmFaces, warmWard } from '../actors/material.js'
 import { hasSkin, skinId } from '../actors/model.js'
+import { mirrorView } from './dressing-mirror.js'
+import { createLinen } from './linen.js'
+import { spatialCue } from '../ui/foley.js'
+import { createPlayhouse } from './playhouse.js'
+import { createScreening } from './screening.js'
 import { interior } from './interior.js'
 import { upcoming, suggestedRoom } from './upcoming.js'
 import { mist } from './atmosphere.js'
 import { collectibles } from './objects.js'
+import { thrownWashers } from './washer.js'
 import { combatEffects } from './effects.js'
 import { prybar } from './prybar.js'
+import { flareHand } from './flare-hand.js'
 import { banquet } from './banquet.js'
 import { createHatch } from './hatch.js'
 import { childHeight } from '../game/memory.js'
@@ -66,7 +73,11 @@ export async function stage(canvas, settings, audio) {
     powerPreference: 'high-performance',
   })
   const camera = new T.PerspectiveCamera(64, 1, 0.038, 104)
+  const witnessed = new Set()
+  let listener
+  const linenSound = (name, source, level) => spatialCue(audio, name, listener, source, level)
   const weapon = prybar()
+  const pistol = flareHand()
   const mirrorCam = new T.PerspectiveCamera()
   const mirror = mirrorUpdates(touch)
   const reflection = new T.WebGLRenderTarget(480, 270)
@@ -77,6 +88,7 @@ export async function stage(canvas, settings, audio) {
   const storm = weather(hall, u)
   const fright = frights(audio)
   const bodies = cast(fright)
+  const washers = thrownWashers()
   let peer = -1,
     photoPending = false
   // Submit the same skinned shader and light count used during play.
@@ -105,9 +117,9 @@ export async function stage(canvas, settings, audio) {
   // consult the optional extension on browsers that mask it behind a label.
   const label = gl.getParameter(gl.RENDERER)
   const ext = /^(WebKit WebGL|WebGL|Mozilla)$/i.test(label) && gl.getExtension('WEBGL_debug_renderer_info')
-  const software = /SwiftShader|llvmpipe|software rasterizer/i.test(
-    ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : label,
-  )
+  const gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : label
+  const swift = /SwiftShader/i.test(gpu)
+  const software = swift || /llvmpipe|software rasterizer/i.test(gpu)
   warmFaces()
   const monitor = cameraTape(renderer, u, software)
   const footprints = wetSteps()
@@ -149,7 +161,10 @@ export async function stage(canvas, settings, audio) {
     activeHeight = h
     const auto = userQuality === 'auto'
     megapixels = auto ? adaptive : profiles[userQuality] || 1.6
-    if (software && userQuality !== 'high') megapixels = lo ? 0.17 : 1.34
+    // Avoid an expensive second shader compilation when a software tab
+    // briefly stops moving. UI and interaction labels always stay native.
+    if (swift) megapixels = lo ? (userQuality === 'low' ? 0.112 : 0.179) : 0.34
+    else if (software && userQuality !== 'high') megapixels = lo ? 0.17 : 0.74
     const scale = Math.min(1.6, Math.max(1, devicePixelRatio), Math.sqrt((megapixels * 1e6) / (w * h)))
     const x = Math.max(1, Math.round(w * scale)),
       y = Math.max(1, Math.round(h * scale))
@@ -165,11 +180,14 @@ export async function stage(canvas, settings, audio) {
   }
   function load(next) {
     if (next === roomName) return
+    washers.clear()
+    if (roomName === 'laundry') instance?.linen?.dispose()
     if (next === 'ward' && settings.frights) warmWard()
     if (roomName === 'home') monitor.clear()
     if (next === 'hall') ref = hallway
     else {
       if (instance?.id !== next) {
+        instance?.cinematic?.dispose()
         instance?.hatch?.dispose()
         instance?.banquet?.dispose()
         instance?.water?.dispose()
@@ -179,6 +197,10 @@ export async function stage(canvas, settings, audio) {
         instance?.dispose()
         const room = interior(next, rooms[next], u, models.take(next), roomPrograms)
         instance = { ...room, id: next, mist: mist(room, next, u) }
+        if (next === 'laundry') instance.linen = createLinen(room.scene, u, room, linenSound, witnessed)
+        if (next === 'cinema') instance.cinematic = createScreening(room.scene, u)
+        if (['foyer', 'booth', 'wings'].includes(next))
+          instance.cinematic = createPlayhouse(next, room.scene, u, room)
         if (next === 'zero') instance.hatch = createHatch(room.scene)
         if (next === 'wedding') instance.banquet = banquet(room.scene, u)
         if (next === 'refuge') {
@@ -212,7 +234,7 @@ export async function stage(canvas, settings, audio) {
         goodFrames++
       }
       if (slowFrames > 26) {
-        adaptive = Math.max(0.45, adaptive * 0.72)
+        adaptive = Math.max(touch ? 0.315 : 0.4, adaptive * 0.72)
         slowFrames = goodFrames = 0
       }
       if (goodFrames > 350) {
@@ -221,7 +243,8 @@ export async function stage(canvas, settings, audio) {
       }
     }
     const simple =
-      userQuality === 'low' || (userQuality === 'auto' && (software ? playing && idle < 0.98 : adaptive < 0.51))
+      userQuality === 'low' ||
+      (userQuality === 'auto' && (software ? swift || (playing && idle < 1.5) : adaptive < 0.51))
     if (
       activeWidth !== innerWidth ||
       activeHeight !== innerHeight ||
@@ -302,6 +325,7 @@ export async function stage(canvas, settings, audio) {
   }
   function frame(state, p, dt, options, playing, menu, frozen = false) {
     const next = menu ? 'hall' : p.room
+    listener = p
     load(next)
     if (menu && peer >= 0 && hasSkin(skinId('ally', peer))) {
       prime(bodies.standby(peer))
@@ -312,7 +336,8 @@ export async function stage(canvas, settings, audio) {
       photoPending = false
     }
     if (state?.team && changed) models.cast(state.players)
-    if (next === 'hall' && (menu || playing)) {
+    if (!menu && state.mode === 'film') models.usher()
+    if ((next === 'hall' || state?.mode === 'film') && (menu || playing)) {
       const id = suggestedRoom(state, p, options)
       models.plan(id === instance?.id ? '' : id)
     }
@@ -325,6 +350,9 @@ export async function stage(canvas, settings, audio) {
     const busy =
       playing &&
       (fright.active ||
+        (next === 'laundry' && instance?.linen?.active) ||
+        (next === 'cinema' && state.flags.projected) ||
+        (next === 'booth' && state.flags.projected) ||
         (next === 'wedding' && state.time - (state.feastAt ?? -10) < 6) ||
         (next === 'refuge' && (p.climbing !== undefined || state.time - (state.petalAt ?? -10) < 4)) ||
         state.enemies.some((m) => m.room === next) ||
@@ -332,13 +360,15 @@ export async function stage(canvas, settings, audio) {
         (next === 'hall' &&
           state.flags.eprocession &&
           state.events.some((e) => e.key === 'procession' && state.time - e.at < 6.55)) ||
-        state.time - p.lastFire < 1.32 ||
+        state.time < p.nextShot ||
+        state.time - (p.toss?.at ?? -10) < 3.5 ||
         state.time - Math.max(p.lastSwing ?? -10, p.lastSwap ?? -10, p.lastPry ?? -10) < 1.06 ||
         (state.team &&
           Object.values(state.players).some(
             (a) =>
               a.room === next &&
               (a.speed > 0.01 ||
+                state.time - (a.toss?.at ?? -10) < 3.5 ||
                 state.time - Math.max(a.lastSwing ?? -10, a.lastPry ?? -10, a.lastSwap ?? -10, a.lastFire) <
                   1.1),
           )))
@@ -354,7 +384,9 @@ export async function stage(canvas, settings, audio) {
     const limit = !playing
       ? software
         ? menu
-          ? 1.15
+          ? swift
+            ? 0.43
+            : 1.15
           : 0.38
         : menu
           ? touch
@@ -463,6 +495,7 @@ export async function stage(canvas, settings, audio) {
     if (!menu) ref.mechanisms?.(state, p, settings)
     ref.mist?.update(lo, time, u.bulb.value)
     if (menu) {
+      washers.clear()
       bodies.clear()
       shadows.reset()
       fx.clear()
@@ -471,7 +504,10 @@ export async function stage(canvas, settings, audio) {
       bodies.frame(ref.scene, state, p, dt, u, settings, haunt, playing)
       shadows.draw(ref.scene, bodies.actors(), time, !lo && !haunt)
       fx.frame(ref.scene, state, p, u, lo, dt, settings)
+      washers.draw(ref.scene, state, p, settings)
       drops(ref.scene, options, time)
+      ref.cinematic?.(state, p, settings, lo)
+      ref.linen?.update(state, p, settings, lo, playing ? dt : 0)
       if (roomName === 'home') monitor.update(ref.scene, state, p, lo)
       if (roomName === 'wedding') instance.banquet(state, p, settings, lo)
       if (roomName === 'zero') instance.hatch(state, p, settings)
@@ -483,15 +519,13 @@ export async function stage(canvas, settings, audio) {
     }
     if (ref.floor && !lo && mirror.needed(time, camera, u, idle > 0.45 && !busy)) drawMirror()
     renderer.render(ref.scene, camera)
-    if (!menu && next !== 'refuge')
-      weapon.draw(renderer, state, p, settings, {
-        sway,
-        bob,
-        dt,
-        lo,
-        flash: u.flash.value,
-        haunt: haunt?.presence ?? 0,
-      })
+    let held = ''
+    if (!menu && next !== 'refuge') {
+      const pose = { sway, bob, dt, lo, flash: u.flash.value, haunt: haunt?.presence ?? 0, isTouch: touch }
+      if (pistol.draw(renderer, state, p, settings, pose)) held = 'gun'
+      else if (weapon.draw(renderer, state, p, settings, pose)) held = 'bar'
+    }
+    if (canvas.dataset.weapon !== held) canvas.dataset.weapon = held
     if (software) {
       waiting = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
       gl.flush()
@@ -520,6 +554,9 @@ export async function stage(canvas, settings, audio) {
   })
   return {
     frame,
+    reflection(canvas, enabled) {
+      return mirrorView(renderer, instance, canvas, enabled, software)
+    },
     prepareParty(room) {
       peer = room ? room.roster.findIndex((p) => p.id !== room.id) : -1
       if (peer < 0) bodies.standby()
@@ -528,6 +565,8 @@ export async function stage(canvas, settings, audio) {
     resetFrights() {
       peer = -1
       photoPending = false
+      witnessed.clear()
+      instance?.linen?.dispose()
       fright.reset()
       bodies.clear()
     },

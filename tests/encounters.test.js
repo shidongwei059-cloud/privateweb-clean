@@ -5,8 +5,8 @@ import { act, step } from '../src/game/engine.js'
 import { frights } from '../src/render/frights.js'
 
 const clips = encounters()
-test('all four excerpts are repeatable and survive the single-file export', () => {
-  assert.deepEqual(Object.keys(clips), ['photo', 'curtain', 'veil', 'chase'])
+test('all five excerpts are repeatable and survive the single-file export', () => {
+  assert.deepEqual(Object.keys(clips), ['photo', 'curtain', 'linen', 'veil', 'chase'])
   assert.deepEqual(JSON.parse(JSON.stringify(clips)), clips)
   assert.deepEqual(encounters(), clips)
 })

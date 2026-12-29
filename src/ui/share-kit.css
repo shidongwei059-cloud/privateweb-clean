@@ -1,0 +1,115 @@
+.kit-team {
+  margin: 1em 0;
+  border-block: 1px solid var(--line);
+  font: 14px/1.5 var(--sans);
+}
+.kit-team header {
+  display: flex;
+  align-items: baseline;
+  gap: 1em;
+  padding: 0.64em 0;
+  font-size: 0.94em;
+  color: var(--muted);
+}
+.kit-team b {
+  letter-spacing: 0.05em;
+  font: 600 1.13em var(--serif);
+  color: var(--gold);
+}
+.kit-peer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(100px, 0.6fr) repeat(2, max-content);
+  align-items: center;
+  padding: 0.54em 0;
+  gap: 0.67em;
+  border-top: 1px solid #ccc2a51c;
+}
+.kit-peer b,
+.kit-peer small {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.kit-peer b {
+  color: var(--paper);
+  font-size: 1.06em;
+}
+.kit-peer small {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.89em;
+  color: var(--muted);
+}
+.kit-peer button,
+.kit-peer span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.48em;
+}
+.kit-peer .ic {
+  width: 1.19em;
+  height: 1.19em;
+}
+.kit-peer button {
+  border: 1px solid var(--line);
+  min-height: 43px;
+  background: #cdad6f14;
+  color: var(--gold);
+  padding: 0.46em 0.89em;
+}
+.kit-peer button:disabled {
+  opacity: 0.46;
+  cursor: default;
+}
+.kit-peer button:not(:disabled):hover {
+  border-color: var(--gold);
+  background: #cdad6f2a;
+}
+.kit-reserve {
+  display: flex;
+  color: var(--paper);
+  align-items: center;
+  justify-content: flex-start;
+}
+.kit-reserve span {
+  min-width: 3.4em;
+}
+.kit-reserve i {
+  font: 1.06em var(--mono);
+}
+@media (max-width: 750px), (max-height: 540px) {
+  .kit-team {
+    margin: 0.68em 0;
+    font-size: 13px;
+  }
+  .kit-peer {
+    gap: 0.36em;
+    padding: 0.34em 0;
+    grid-template-columns: minmax(0, 1fr) minmax(82px, 0.52fr) repeat(2, max-content);
+  }
+  .kit-peer button {
+    min-height: 38px;
+    padding: 0.3em 0.68em;
+    gap: 0.31em;
+  }
+  .kit-reserve span {
+    min-width: 3.1em;
+  }
+}
+@media (max-width: 430px) {
+  .kit-peer button {
+    padding: 0.26em 0.43em;
+    gap: 0.1em;
+  }
+  .kit-peer button .ic {
+    display: none;
+  }
+  .kit-peer {
+    grid-template-columns: minmax(0, 1fr) 71px repeat(2, max-content);
+  }
+  .kit-reserve span {
+    min-width: 2.67em;
+    gap: 0.27em;
+  }
+}

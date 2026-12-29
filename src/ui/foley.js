@@ -12,6 +12,10 @@ export function pan(p, source) {
 // Prefer the same anchors as the interaction prompts. The remaining sources
 // are unmarked props from the room models.
 const anchors = {
+  foyer: { drip: 'exit', paper: 'board', punching: 'counter', surge: 'breaker' },
+  wings: { cloth: 'rope', paper: 'list', punching: 'mirror' },
+  cinema: { seats: { x: 2.06, z: -3.63 }, punching: 'seat', cloth: 'screen' },
+  booth: { radio: 'desk', filmrun: 'projector', splice: 'splicer', switch: 'projector', punching: 'locker' },
   hall: { visitor: { x: 0, z: -17 }, surge: 'lift', procession: { x: -5.4, z: -6.4 } },
   home: { television: 'omen', tick: 'puzzle', visitor: 'exit' },
   office: { ring: 'omen', radio: { x: -3.22, z: 0.94 }, television: { x: -0.34, z: -3.52 }, switch: 'puzzle' },
@@ -60,6 +64,40 @@ export function spatialCue(sound, name, p, source, level = 1) {
   sound.cue(name, point.pan, point.amount, { source, room: p.room, cutoff: point.cutoff, locate })
 }
 
+const reload = [
+  [0.226, 'breech'],
+  [0.355, 'eject'],
+  [0.638, 'insert'],
+  [0.827, 'closeBreech'],
+]
+
+// Listen to the same simulation clock as the hinge. A pause holds the next
+// click and a dropped snapshot never replays an entire reload in one frame.
+function cycle(sound, p, a, last, now) {
+  if (
+    !a ||
+    a.weapon !== 'gun' ||
+    a.room !== p.room ||
+    a.offline ||
+    a.down ||
+    a.hidden ||
+    a.pryTarget ||
+    !(a.lastFire >= 0 && a.lastFire >= a.lastPry && a.lastFire >= a.lastSwap && a.nextShot > a.lastFire)
+  )
+    return
+  const dt = a.nextShot - a.lastFire
+  if (now < a.lastFire || last > a.nextShot) return
+  for (let i = reload.length - 1; i >= 0; i--) {
+    const [phase, name] = reload[i]
+    const at = a.lastFire + dt * phase
+    if (at > now) continue
+    if (at <= last || now - at > 0.23 || (name === 'insert' && !a.ammo)) return
+    if (a === p) sound.cue(name, -0.24)
+    else if (dist(p, a) < 7) spatialCue(sound, name, p, a, 0.46)
+    return
+  }
+}
+
 // Drive sounds by distance actually traversed. This also works at the lower
 // update rate of remote players, without separate timers for each character.
 export function movementSounds(sound) {
@@ -73,6 +111,11 @@ export function movementSounds(sound) {
       tracks.clear()
       room = p.room
       seed = s.seed
+      previous = s.time
+    }
+    if (s.time > previous) {
+      cycle(sound, p, p, previous, s.time)
+      if (s.team) for (const a of Object.values(s.players)) if (a !== p) cycle(sound, p, a, previous, s.time)
     }
     previous = s.time
     keys.clear()

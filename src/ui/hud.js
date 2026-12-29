@@ -1,7 +1,10 @@
 import { icon, esc, glyph } from './icons.js'
-import { titles, clear, bearing, wrap, dist, layouts, locationName } from '../game/world.js'
+import { clear, bearing, wrap, dist, locationName } from '../game/world.js'
 import { formatTime, objective } from '../game/story.js'
-import { inSights, cooling, pryDuration, weaponName, swingCost } from '../game/equipment.js'
+import { inSights, cooling, pryDuration, weaponName } from '../game/equipment.js'
+import { tossInterval } from '../game/distraction.js'
+import { groundGuide, nearestThreat, readDanger, readiness } from './situational.js'
+import './situational.css'
 import { createSignals } from './signals.js'
 import { climbDuration } from '../game/memory.js'
 
@@ -17,11 +20,20 @@ function txt(id, text) {
 }
 
 export function createHUD(touch) {
+  const washer =
+    '<button type="button" class="toss-btn' +
+    (touch ? ' icon-btn' : '') +
+    '" title="掷出垫圈，引开敌人" aria-label="掷出垫圈" data-cmd="toss">' +
+    icon('washer') +
+    '<span id="toss-time"></span>' +
+    (touch ? '' : '<kbd>C</kbd>') +
+    '</button>'
   const controls =
     '<div id="walk"><i></i></div><div id="action-pad">' +
     glyph('torch', 'light', '手电筒', 'torch-btn') +
     glyph('use', 'grab', '调查', 'use-btn') +
     glyph('fire', 'shot', '发射信号弹', 'fire-btn') +
+    (touch ? washer : '') +
     '</div>'
   $('hud').innerHTML =
     '<div id="goal"><div><i></i><span id="room"></span><small id="position"></small></div><span id="purpose"></span></div>' +
@@ -42,13 +54,17 @@ export function createHUD(touch) {
     '<button type="button" id="ammo" data-cmd="swap"><span id="held"></span>' +
     '<b id="bullets"></b>' +
     (touch ? icon('swap') : '<kbd>Q</kbd>') +
-    '</button></div>' +
+    '</button>' +
+    (touch ? '' : washer) +
+    '</div>' +
     '<div id="teamList"></div><div id="dots"></div><div id="signals"></div><div id="direction" hidden><i>⌃</i><span></span></div>' +
-    '<div id="aim"><i></i><b></b></div><div id="threat" hidden></div>' +
-    '<div id="context"><button data-cmd="use" type="button" id="interact">' +
+    '<div id="aim"><i></i><b></b><span id="recover"></span></div><div id="impact-side" hidden></div><div id="threat" hidden><span id="warning"></span><i></i></div>' +
+    '<div id="focus-stack"><div id="context"><button data-cmd="use" type="button" id="interact">' +
     (touch ? icon('grab') : '<kbd>E</kbd>') +
     '<span></span></button><div id="prying" hidden><span></span><i></i></div></div>' +
-    '<div id="tip"></div><div id="subtitles" aria-live="polite"></div><div id="fall" hidden></div>' +
+    '<div id="subtitles"><div id="voice-line" aria-live="polite"></div>' +
+    '<div id="ambient-line" aria-live="polite"></div></div></div>' +
+    '<div id="tip"></div><div id="fall" hidden></div>' +
     '<div id="remember-year">一九九七年 七月十五日<small>泵房西侧　/　八岁的我</small></div><div id="crossing"></div>' +
     controls
   const root = $('game')
@@ -56,8 +72,7 @@ export function createHUD(touch) {
   const stick = $('walk')
   const knob = stick.firstElementChild
   const labels = []
-  let subTimer = 0,
-    tipTimer = 0,
+  let tipTimer = 0,
     lastTeam = '',
     lastStep = '',
     lastRoom = '',
@@ -74,26 +89,46 @@ export function createHUD(touch) {
   const use = elem('.use-btn'),
     flash = elem('.torch-btn'),
     fire = elem('.fire-btn'),
+    throwButton = elem('.toss-btn'),
+    heading = $('impact-side'),
+    warning = $('threat'),
+    route = groundGuide(),
+    recover = $('recover'),
     cycle = $('ammo'),
     pry = $('prying')
-  function caption(text, time = 3100) {
-    clearTimeout(subTimer)
-    txt('subtitles', text)
-    if (text) subTimer = setTimeout(() => txt('subtitles', ''), time)
+  // Keep a warning audible in text without cutting a spoken sentence short.
+  function line(id) {
+    let timeout
+    return (text, duration = 3100) => {
+      clearTimeout(timeout)
+      txt(id, text)
+      if (text) timeout = setTimeout(() => txt(id, ''), duration)
+    }
+  }
+  const caption = line('ambient-line')
+  const dialogue = line('voice-line')
+  function clearCaptions() {
+    dialogue('')
+    caption('')
   }
   function tip(text, time = 4700) {
     clearTimeout(tipTimer)
     txt('tip', text)
     tipTimer = setTimeout(() => txt('tip', ''), time)
   }
-  let excerpt
+  let excerpt, hitFrom
   function init(s, p, swapStick, sample = null) {
     excerpt = sample?.story ? null : sample
     mode('cooperative', s.team)
     mode('timed', s.mode === 'challenge')
     toggle('challenge', s.mode === 'challenge')
     lastTeam = lastRoom = lastStep = lastWeapon = ''
-    caption('')
+    interactKey.hidden = true
+    warning.hidden = true
+    hint.textContent = ''
+    for (const node of labels) node.hidden = true
+    hitFrom = null
+    clearCaptions()
     tip('')
     if (s.time < 1.1)
       tip(
@@ -101,21 +136,14 @@ export function createHUD(touch) {
           ? swapStick
             ? '右移左看 · 右下换武器'
             : '左移右看 · 左下换武器'
-          : 'WASD 移动　E 调查　Q 切换　空格 攻击　J 手册',
+          : 'WASD 移动　E 调查　Q 切换　空格 攻击　C 投掷　J 手册',
         7000,
       )
   }
-  function feedback(name) {
-    const el =
-      name === 'hit'
-        ? $('impact')
-        : name === 'shot'
-          ? $('pistol')
-          : name === 'attack'
-            ? $('aim')
-            : $('transition')
-    const property =
-      name === 'hit' ? 'bleed' : name === 'shot' ? 'recoil' : name === 'attack' ? 'marked' : 'cross'
+  function feedback(name, source) {
+    if (name === 'hit' && Number.isFinite(source?.x) && Number.isFinite(source?.z)) hitFrom = source
+    const el = name === 'hit' ? $('impact') : name === 'attack' ? $('aim') : $('transition')
+    const property = name === 'hit' ? 'bleed' : name === 'attack' ? 'marked' : 'cross'
     el.classList.remove(property)
     void el.offsetWidth
     el.classList.add(property)
@@ -167,10 +195,23 @@ export function createHUD(touch) {
     mode('armed', !child)
     mode('bar', bar || prying)
     mode('pry', prying)
-    mode('reload', cooling(s, p))
+    const loading = cooling(s, p)
+    mode('reload', loading)
+    if (loading) recover.style.setProperty('--ready', (360 * readiness(s, p)).toFixed(1) + 'deg')
+    const tossCooldown = tossInterval(s)
+    const delay = Math.max(0, p.toss ? p.toss.at + tossCooldown - s.time : 0)
+    txt('toss-time', delay ? Math.ceil(delay) : '')
+    throwButton.classList.toggle('waiting', delay > 0)
+    if (delay) throwButton.style.setProperty('--ready', (360 * (1 - delay / tossCooldown)).toFixed(1) + 'deg')
+    const hurt = hitFrom?.room === p.room && s.time - p.lastHit < 1.2 && !p.down
+    toggle('impact-side', hurt)
+    if (hurt) {
+      const relative = wrap(bearing(p, hitFrom) - p.yaw)
+      heading.style.transform = 'translate(-50%,-50%) rotate(' + -relative + 'rad)'
+      heading.style.opacity = prefs.motion ? Math.max(0, Math.min(1, (1.2 - s.time + p.lastHit) * 1.6)) : 0.83
+    }
     mode('dry', !bar && !p.ammo)
     if (lastWeapon !== p.weapon) {
-      const switched = lastWeapon !== ''
       lastWeapon = p.weapon
       $('held').innerHTML = icon(lastWeapon)
       const label = '切换至' + weaponName[bar ? 'gun' : 'bar'] + (touch ? '' : ' Q')
@@ -179,17 +220,15 @@ export function createHUD(touch) {
       fire.title = bar ? '挥动撬棍' : '发射信号弹'
       fire.setAttribute('aria-label', fire.title)
       fire.innerHTML = icon(bar ? 'bar' : 'shot')
-      if (!bar && switched && prefs.motion) {
-        $('pistol').classList.remove('recoil')
-        $('pistol').animate([{ transform: 'translateY(45%) rotate(-21deg)' }, { transform: 'none' }], {
-          duration: 245,
-          easing: 'ease-out',
-        })
-      }
     }
     toggle('prying', prying)
     if (prying) {
-      pry.firstElementChild.textContent = p.pryTarget === 'panel' ? '撬开检修板' : '撬开床尾铁盒'
+      pry.firstElementChild.textContent =
+        p.pryTarget === 'panel'
+          ? '撬开检修板'
+          : p.pryTarget === 'counter'
+            ? '撬开售票窗下的铁盒'
+            : '撬开床尾铁盒'
       pry.lastElementChild.style.transform =
         'scaleX(' + Math.min(1, Math.max(0, (s.time - p.lastPry) / pryDuration)) + ')'
     }
@@ -220,11 +259,14 @@ export function createHUD(touch) {
         $('teamList').innerHTML = states
       }
     } else if ($('teamList').children.length) $('teamList').replaceChildren()
+    const goalSpot = guide && !p.down && !p.hidden && available.find((o) => o.key === goal.spot)
+    const turn = goalSpot && route(p, goalSpot)
     let n = 0,
       goalInView = false
     if (!p.hidden && !p.down)
       for (const opt of available) {
         const distance = dist(p, opt)
+        if (turn && opt === goalSpot && opt !== target) continue
         if (opt !== target && !opt.goal && (!prefs.labels || distance > 3.5 || !clear(p.room, p, opt))) continue
         if (!guide && opt.goal && distance > 2.2 && opt !== target) continue
         if (opt !== target && !prefs.labels && !(opt.goal && guide)) continue
@@ -238,7 +280,7 @@ export function createHUD(touch) {
         )
           continue
         if (!guide && !clear(p.room, p, opt)) continue
-        if (opt.goal) goalInView = true
+        if (opt === goalSpot) goalInView = true
         if (!labels[n]) {
           const node = document.createElement('i')
           $('dots').append(node)
@@ -253,54 +295,38 @@ export function createHUD(touch) {
       }
     for (; n < labels.length; n++) labels[n].hidden = true
     toggle('direction', false)
-    if (guide && !goalInView && !p.down && !p.hidden && !target) {
-      const a = available.find((o) => o.key === goal.spot)
-      if (a) {
-        const bearingTo = wrap(bearing(p, a) - p.yaw)
-        const side = Math.sin(-bearingTo)
-        const up = Math.cos(bearingTo)
-        const dir = side < 0 ? -1 : 1
-        compass.style.left = 50 + dir * (Math.abs(side) * 15 + 16) + '%'
-        compass.style.top = (0.49 - up * 0.18) * 100 + '%'
-        arrow.style.transform = 'rotate(' + -bearingTo + 'rad)'
-        meters.textContent = Math.max(1, Math.round(dist(a, p))) + ' m'
-        toggle('direction', true)
-      }
+    if (goalSpot && !goalInView && !target) {
+      const a = turn || goalSpot
+      const bearingTo = wrap(bearing(p, a) - p.yaw)
+      const side = Math.sin(-bearingTo)
+      const up = Math.cos(bearingTo)
+      const dir = side < 0 ? -1 : 1
+      compass.style.left = 50 + (turn ? side * 25 : dir * (Math.abs(side) * 15 + 16)) + '%'
+      compass.style.top = (turn && up > 0 ? 0.68 : 0.49 - up * 0.18) * 100 + '%'
+      compass.classList.toggle('corner', !!turn)
+      arrow.style.transform = 'rotate(' + -bearingTo + 'rad)'
+      meters.textContent = Math.max(1, Math.round(turn?.length || dist(a, p))) + ' m'
+      toggle('direction', true)
     }
     const canUse = !prying && (!!target || p.hidden)
     use.classList.toggle('available', canUse)
     interactKey.hidden = !canUse
+    interactKey.classList.toggle(
+      'coat-note',
+      canUse && p.room === 'laundry' && target?.key === 'omen' && s.notes.includes('laundry-omen'),
+    )
     if (canUse) hint.textContent = p.hidden ? '离开藏身处' : target.label
-    const foe = s.enemies
-      .filter((e) => e.room === p.room && !e.dead && e.born <= s.time && dist(p, e) < 8.5)
-      .sort((a, b) => dist(a, p) - dist(b, p))[0]
-    const warn = !!(foe && !p.hidden && !p.down && clear(p.room, p, foe))
+    const foe = nearestThreat(s, p)
+    const warn = !!foe
     mode('striking', warn && dist(p, foe) < 1.85 && (foe.strike || s.time - p.lastHit < 0.48))
     mode('danger', warn)
     toggle('threat', warn)
     if (warn) {
-      txt(
-        'threat',
-        foe.type === 'bride'
-          ? foe.light > 0.11
-            ? '保持照射'
-            : '用手电持续照住红衣'
-          : foe.searching
-            ? '它在找你 · 保持安静'
-            : bar
-              ? p.stamina < swingCost
-                ? '体力不足 · 拉开距离'
-                : inSights(p, foe)
-                  ? '现在挥击'
-                  : '靠近后挥击'
-              : p.ammo
-                ? touch
-                  ? '对准后按准星发射'
-                  : '对准后按左键发射'
-                : touch
-                  ? '点武器 · 换撬棍'
-                  : '按 Q 换撬棍',
-      )
+      const frozen = foe.type === 'usher' && foe.frozen > 0
+      warning.classList.toggle('burning', (frozen && foe.frozen >= 0.62) || foe.temper > s.time)
+      warning.classList.toggle('freezing', frozen)
+      if (frozen) warning.lastElementChild.style.transform = 'scaleX(' + foe.frozen + ')'
+      txt('warning', readDanger(s, p, foe, touch))
     }
     $('aim').classList.toggle(
       'on-target',
@@ -309,7 +335,11 @@ export function createHUD(touch) {
         !prying &&
         s.enemies.some(
           (e) =>
-            e.room === p.room && !e.dead && e.born <= s.time && (!bar || e.type !== 'bride') && inSights(p, e),
+            e.room === p.room &&
+            !e.dead &&
+            e.born <= s.time &&
+            (!bar || e.type === 'drowned') &&
+            inSights(p, e),
         ),
     )
     return warn ? clampDanger(dist(p, foe)) : 0
@@ -317,5 +347,5 @@ export function createHUD(touch) {
   function clampDanger(d) {
     return Math.max(0.2, 1 - d / 9)
   }
-  return { init, draw, stick, knob, caption, tip, feedback }
+  return { init, draw, stick, knob, caption, dialogue, clearCaptions, tip, feedback }
 }

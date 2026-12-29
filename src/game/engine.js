@@ -14,6 +14,7 @@ import {
   titles,
   locationName,
 } from './world.js'
+import { giveSupply, capacity } from './supplies.js'
 import { available, inReach, facing } from './actions.js'
 import {
   buildCase,
@@ -30,6 +31,12 @@ import {
 import { attack, swap, loadout, startingRounds, pryDuration } from './equipment.js'
 import { cups, quiet, served, invited, emptyCup, invitations, atTable } from './banquet.js'
 import { chamberExit, climbDuration, memorySteps } from './memory.js'
+
+import { filmInteraction, filmArrival, openCounter } from './film-route.js'
+import { nightShift } from './film-director.js'
+import { castWasher, listenForWasher, investigate, freezeUsher, hearsStep } from './distraction.js'
+import { issue, dailySeed, duration, rounds } from './daily.js'
+import { filmTracks } from './film.js'
 
 export const VERSION = 3
 export const rules = {
@@ -72,9 +79,11 @@ function complete(s, ending) {
   s.score = Math.max(
     0,
     Math.floor(
-      (s.mode === 'story'
-        ? 1200 + (ending === 'witness' ? 900 : ending === 'dawn' ? 500 : 0)
-        : 1000 + s.remaining * 4) +
+      (s.mode === 'film'
+        ? 1300 + (ending === 'floodlight' ? 650 : 0)
+        : s.mode === 'story'
+          ? 1200 + (ending === 'witness' ? 900 : ending === 'dawn' ? 500 : 0)
+          : 1000 + s.remaining * 4) +
         s.kills * 45 +
         s.notes.length * 15 -
         s.hits * 10,
@@ -94,16 +103,20 @@ export function dropPlayer(s, id) {
 
 export function createGame({
   seed = Date.now(),
+  daily,
   mode = 'story',
   difficulty = 'normal',
-  roster = [{ id: '1', name: '林澈' }],
+  roster = [{ id: '1', name: mode === 'film' ? '陈雨' : '林澈' }],
 } = {}) {
   if (!Object.hasOwn(rules, difficulty)) difficulty = 'normal'
   const cfg = rules[difficulty],
     ch = mode === 'challenge'
+  daily = ch && issue(daily) ? daily : undefined
+  if (daily !== undefined) seed = dailySeed(daily)
   const s = {
+    ...(daily !== undefined ? { daily } : {}),
     version: VERSION,
-    mode: ch ? 'challenge' : 'story',
+    mode: ch ? 'challenge' : mode === 'film' ? 'film' : 'story',
     difficulty,
     seed: seed >>> 0,
     rng: seed >>> 0,
@@ -114,7 +127,7 @@ export function createGame({
     events: [],
     progress: 0,
     time: 0,
-    remaining: ch ? cfg.seconds : 0,
+    remaining: ch ? duration(cfg.seconds, daily) : 0,
     tapes: 0,
     kills: 0,
     hits: 0,
@@ -146,7 +159,7 @@ export function createGame({
       hp: 100,
       stamina: 100,
       meds: cfg.meds,
-      ...loadout(ch ? cfg.ammo : startingRounds[s.difficulty]),
+      ...loadout(ch ? rounds(cfg.ammo, daily) : startingRounds[s.difficulty]),
       track: 'main',
       torch: true,
       down: false,
@@ -161,6 +174,14 @@ export function createGame({
       lastFire: -10,
       lastHit: -10,
       pingAt: -10,
+    }
+  }
+  if (s.mode === 'film') {
+    for (const p of Object.values(s.players)) {
+      p.room = 'foyer'
+      ;[p.x, p.z, p.yaw, p.pitch] = layouts.foyer.spawn
+      p.x += (p.variant % 2) * 0.55
+      p.z += Math.floor(p.variant / 2) * 0.42
     }
   }
   return s
@@ -207,7 +228,9 @@ function jump(s, p, room) {
         clear(from, e, p),
     )
   const dest = layouts[room]
-  if (room === 'hall') {
+  if (s.mode === 'film') {
+    ;[p.x, p.z, p.yaw, p.pitch] = filmArrival(from, room)
+  } else if (room === 'hall') {
     if (from === 'zero') {
       p.x = 0.05
       p.z = -17.53
@@ -235,6 +258,10 @@ function jump(s, p, room) {
   const fresh = !s.seen[room]
   s.seen[room] = true
   event(s, 'door', { id: p.id, from, room, text: locationName(s, room) })
+  if (s.mode === 'film') {
+    if (fresh && room === 'cinema') s.nextThreat = s.time + (s.difficulty === 'calm' ? 13 : 8)
+    return
+  }
   if (room === 'refuge' && fresh) s.floodAt = s.time
   if (room === 'home') s.flags.enterHome = true
   // Five lights for the five missing names. This is a shared sight line
@@ -351,9 +378,11 @@ function pickup(s, p, o) {
   if (o.item === 'tape') {
     delete s.loot[p.room][o.key]
     s.tapes++
+    const extra = issue(s.daily)?.kind === 'relay'
+    if (extra) s.remaining += 15
     event(s, 'pickup', {
       id: p.id,
-      text: '磁带回收　' + s.tapes + ' / 5',
+      text: '磁带回收　' + s.tapes + ' / 5' + (extra ? '　+15 秒' : ''),
       shared: true,
       clip: tapeClips[s.tapes - 1],
       voice: 'tape' + s.tapes,
@@ -362,9 +391,9 @@ function pickup(s, p, o) {
   } else {
     const med = o.item === 'med',
       amount = med ? 1 : rules[s.difficulty].supply
-    if (med && p.meds >= 4) return notice(s, p, '急救包已满')
-    if (!med && p.ammo >= 14) return notice(s, p, '信号弹已满')
-    const add = med ? amount : Math.min(14 - p.ammo, amount)
+    if (med && p.meds >= capacity.meds) return notice(s, p, '急救包已满')
+    if (!med && p.ammo >= capacity.ammo) return notice(s, p, '信号弹已满')
+    const add = med ? amount : Math.min(capacity.ammo - p.ammo, amount)
     if (med) p.meds += add
     else p.ammo += add
     p.picked.push(p.room + o.key)
@@ -399,11 +428,15 @@ function award(s, p, id) {
     }
   }
 }
+const filmApi = { event, notice, jump, mark, startPry, complete }
 function resolve(s, p, o, action) {
   const r = p.room,
     key = o.key,
     f = s.flags,
     ch = s.mode === 'challenge'
+  if (s.mode === 'film' && !o.item && key !== 'hide' && !key.startsWith('aid'))
+    return filmInteraction(s, p, o, action, filmApi)
+  if (s.mode === 'film' && action.type !== 'use') return
   if (r === 'refuge') {
     if (action.type !== 'use') return
     if (key === 'exit') return jump(s, p, 'zero')
@@ -581,6 +614,7 @@ function startPry(s, p, key) {
 function finishPry(s, p) {
   const key = p.pryTarget
   delete p.pryTarget
+  if (key === 'counter' && s.mode === 'film') return openCounter(s, p, filmApi)
   const box = key === 'cache' && p.room === 'home' && s.flags.home && !s.flags.fuse
   const hatch = key === 'panel' && p.room === 'zero' && s.flags.callback && !s.flags.hatch
   if (p.down || p.offline || p.hidden || (!box && !hatch)) return
@@ -602,7 +636,12 @@ export function act(s, id, action) {
     return
   }
   if (p.down || p.climbing !== undefined) return
-  if (action.type === 'track' && s.mode === 'story' && tracks.includes(action.value)) {
+  if (
+    action.type === 'track' &&
+    (s.mode === 'film'
+      ? filmTracks.includes(action.value)
+      : s.mode === 'story' && tracks.includes(action.value))
+  ) {
     if (action.value === 'banquet' && !invited(s)) return
     p.track = action.value
     event(s, 'track', { id: p.id, key: p.track })
@@ -618,6 +657,8 @@ export function act(s, id, action) {
     }
     return
   }
+  if (action.type === 'give') return giveSupply(s, p, action.target, action.value, event, notice)
+  if (action.type === 'toss') return castWasher(s, p, event, notice)
   if (action.type === 'torch') {
     p.torch = !p.torch
     event(s, 'torch', { id: p.id })
@@ -637,7 +678,7 @@ export function act(s, id, action) {
     return
   }
   if (action.type === 'heal') {
-    if (!p.meds || p.hp === 100) return notice(s, p, p.meds ? '体力充足，无需包扎' : '没有急救包了')
+    if (!p.meds || p.hp === 100) return notice(s, p, p.meds ? '生命值已满，无需包扎' : '没有急救包了')
     p.meds--
     p.hp = Math.min(100, p.hp + 58)
     event(s, 'heal', { id: p.id, text: '已包扎　生命 ' + p.hp })
@@ -664,7 +705,7 @@ function strike(s, p, e) {
     p.down = true
     p.speed = 0
     event(s, 'down', { id: p.id, room: p.room, text: p.name + ' 倒下了 · ' + locationName(s, p.room) })
-  } else event(s, 'hit', { id: p.id, room: p.room, key: e.type })
+  } else event(s, 'hit', { id: p.id, room: p.room, key: e.type, x: e.x, z: e.z })
 }
 function chase(s, e, dt, cfg) {
   e.speed = 0
@@ -702,11 +743,16 @@ function chase(s, e, dt, cfg) {
     return
   }
   e.lonely = 0
-  const ghost = e.type === 'bride'
+  const ghost = e.type === 'bride',
+    usher = e.type === 'usher'
+  if (usher && freezeUsher(s, e, people, dt, event)) return
+  const bait = investigate(s, e, people)
   // The drowned hear running, close footsteps and shots. Losing sight of
   // someone does not immediately erase their last known position.
   const p = people
     .filter((a) => {
+      if (bait) return false
+      if (usher) return hearsStep(s, e, a)
       if (
         ghost ||
         a.speed > 2.55 ||
@@ -756,13 +802,20 @@ function chase(s, e, dt, cfg) {
   }
   if (d < 1.18 && seen) {
     e.yaw = bearing(e, p)
-    e.prey = p.id
     e.strike = s.time
-    event(s, 'lunge', { room: e.room, id: p.id })
+    // Sweeping a torch across a nearby usher can restart his wind-up
+    // repeatedly. Do not pile the same growl onto itself. The strike clock
+    // above still starts immediately, and a new target gets its own warning.
+    if (e.prey !== p.id || e.lastCry === undefined || s.time - e.lastCry >= 1.07) {
+      e.lastCry = s.time
+      event(s, 'lunge', { room: e.room, id: p.id, who: e.id })
+    }
+    e.prey = p.id
     return
   }
   if (
     !ghost &&
+    !usher &&
     s.difficulty !== 'calm' &&
     !e.rushed &&
     seen &&
@@ -786,7 +839,8 @@ function chase(s, e, dt, cfg) {
   }
   if (e.repath < s.time || !e.goal || dist(e, e.goal) < 0.15) {
     let dest = p
-    if (!p) {
+    if (bait) dest = bait
+    else if (!p) {
       if (e.trail && s.time < e.trail.until && dist(e, e.trail) > 0.25) dest = e.trail
       else {
         if (!e.patrol || e.patrol.until < s.time || dist(e, e.patrol) < 0.26) {
@@ -805,17 +859,34 @@ function chase(s, e, dt, cfg) {
   if (!e.goal) return
   const yaw = bearing(e, e.goal)
   e.yaw += wrap(yaw - e.yaw) * Math.min(1, dt * 10)
-  const pace = ghost ? 1.51 : e.searching ? 0.74 : e.rush ? 2.87 : 1.17
-  const speed = pace * cfg.pace * (s.time - e.born < 0.65 ? 0.59 : 1)
+  const pace = bait
+    ? 1.81
+    : usher
+      ? e.temper > s.time
+        ? 2.99
+        : e.searching
+          ? 0.95
+          : 1.64
+      : ghost
+        ? 1.51
+        : e.searching
+          ? 0.74
+          : e.rush
+            ? 2.87
+            : 1.17
+  const factor = e.type === 'drowned' && issue(s.daily)?.kind === 'rush' ? 1.2 : 1
+  const speed = factor * pace * cfg.pace * (s.time - e.born < 0.65 ? 0.59 : 1)
   const x = e.x,
     z = e.z
   const v = Math.min(dist(e.goal, e), dt * speed)
   slide(e, -Math.sin(yaw) * v, -Math.cos(yaw) * v, 0.185)
   e.speed = Math.hypot(e.x - x, e.z - z) / dt
 }
+const nightApi = { spawn, echo }
 function director(s, living, cfg, dt) {
   const visible = living.filter((p) => !p.hidden && p.room !== 'refuge' && !quiet(s, p.room))
   if (!visible.length) return
+  if (s.mode === 'film') return nightShift(s, visible, cfg, nightApi)
   if (s.mode === 'story' && !s.flags.evisitor && !s.flags.office) {
     const caller = visible.find(
       (p) =>
@@ -870,7 +941,7 @@ export function step(s, dt, inputs = {}) {
   dt = Math.min(dt, 0.15)
   s.time += dt
   if (s.mode === 'challenge') {
-    s.remaining = Math.max(0, cfg.seconds - s.time)
+    s.remaining = Math.max(0, duration(cfg.seconds, s.daily, s.tapes) - s.time)
     if (s.remaining <= 0) return fail(s, 'timeout')
   }
   for (const a of online) {
@@ -887,6 +958,7 @@ export function step(s, dt, inputs = {}) {
       if (s.time >= a.interact) finishPry(s, a)
     } else move(a, !input?.room || input.room === a.room ? input : null, dt)
   }
+  for (const a of Object.values(s.players)) if (a.toss) listenForWasher(s, a, event)
   const living = online.filter((p) => !p.down)
   director(s, living, cfg, dt)
   for (const e of s.enemies) {

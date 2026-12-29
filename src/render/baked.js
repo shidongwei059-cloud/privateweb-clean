@@ -13,6 +13,10 @@ const densities = {
   ward: 64,
   wedding: 54,
   refuge: 62,
+  cinema: 38,
+  foyer: 50,
+  booth: 60,
+  wings: 56,
 }
 
 function faces(g, charts, bounds) {
