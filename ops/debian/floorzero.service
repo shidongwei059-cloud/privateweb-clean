@@ -1,0 +1,31 @@
+[Unit]
+Description=Floor Zero - Rainy Night
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=4
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/floorzero
+Environment=PORT=@PORT@
+ExecStart=/opt/floorzero/node /opt/floorzero/start.mjs
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=12
+DynamicUser=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+UMask=0077
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

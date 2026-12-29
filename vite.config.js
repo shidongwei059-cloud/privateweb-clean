@@ -38,6 +38,9 @@ export default defineConfig(async ({ mode }) => ({
     {
       name: 'floor-zero-compression',
       apply: 'build',
+      // Vite removes its temporary CSS hash marker during generateBundle.
+      // Only compress the final bytes sent to clients without gzip.
+      enforce: 'post',
       generateBundle(_, bundle) {
         if (single(mode)) return
         for (const file of Object.values(bundle)) {

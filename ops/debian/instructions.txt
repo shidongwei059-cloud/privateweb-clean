@@ -1,0 +1,26 @@
+第零层 · 雨夜筒子楼 1.1　正式版部署工具
+
+适用于 Debian 11 或更新版本的 x86_64 服务器，需 systemd、root 权限和约 400 MB 空间。目标为 @HOST@，SSH 端口 22。安装时上传正式版及内置的 Node.js，不含试胆版、开发源码、密码或密钥。不会改动 SSH、现有站点、系统 Node.js 或防火墙。
+
+在自己的电脑上完整解压 ZIP，三个安装文件放在一起。
+· Windows 10/11　双击 Install.cmd。需要系统的 OpenSSH 客户端。
+· macOS 或 Linux　在解压目录打开终端，执行 sh Install.command。
+· 第一次连接需核对服务器指纹，再确认信任。只在自己的 SSH 终端输入服务器密码，密码不会显示。安装包由一次连接传输，不需要另外安装 npm 或 Node.js。
+
+如果只有手机，可以使用支持 SFTP 的客户端，上传 FloorZero.run 至服务器 /root/，再在 SSH 中执行 bash /root/FloorZero.run。用 SFTP 的二进制传输模式，勿用文本编辑器打开或转存该文件。安装完成后可删除上传的 .run 文件。
+
+看到 Floor Zero ready 才表示服务器本机自检通过。请按终端实际显示的端口访问。
+· 80　http://@HOST@/
+· 3000　http://@HOST@:3000/
+
+默认优先 80，已占用时尝试 3000。两个端口都占用会停止。服务由 systemd 管理，重启后自动启动。相同版本再次运行会检查当前服务，不会踢出正在联机的玩家。不同版本或同名外部服务将保留原状。
+已启动但外网打不开时，请核对服务商安全组和系统防火墙是否允许实际选中的 TCP 端口。不要关闭整个防火墙。此包使用 HTTP 和 WebSocket，未申请证书。正式长期对外运营建议配置域名与 HTTPS，代理时保留 Host 和 WebSocket 升级头。
+手机请用浏览器横屏打开，优先使用自动画质。联机时所有玩家使用同一个网址。可访问 /healthz 检查状态，成功时返回 {"ok":true}。
+
+运维
+查看运行状态   systemctl status floorzero --no-pager
+查看服务日志   journalctl -u floorzero -n 30 --no-pager
+暂时停止       systemctl stop floorzero
+再次启动       systemctl start floorzero
+停用并取消自启 systemctl disable --now floorzero
+停止服务会结束所有在线房间。安装程序只新建 /opt/floorzero 和 /etc/systemd/system/floorzero.service，另有运行时安装锁 /run/floorzero-install.lock。应用通过 systemd 临时非 root 账户运行。
