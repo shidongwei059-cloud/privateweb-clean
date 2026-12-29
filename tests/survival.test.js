@@ -125,7 +125,7 @@ test('holding the beam repels a bride, while a flare only stuns her', () => {
   advance(game, 1.4)
   assert.ok(e.dead)
   assert.equal(game.kills, 0)
-  assert(game.events.some((v) => v.type === 'repel'))
+  assert(game.events.some((v) => v.type === 'repel' && v.who === e.id))
 })
 test('footsteps pan with the listener and stop after death or leaving the room', () => {
   const { game, p, e } = encounter()

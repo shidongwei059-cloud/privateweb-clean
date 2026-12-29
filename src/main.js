@@ -30,7 +30,10 @@ const audio = createAudio(spatialCue),
   prefs = preferences(),
   voice = voiceover(prefs, audio.context)
 const footsteps = movementSounds(audio)
-const joinCode = joinedRoomCode(location.search)
+// Only the optional short edition contains these four playable snapshots.
+// Starting or replaying a scene must leave the original snapshot untouched.
+const encounters = __ENCOUNTERS__
+const joinCode = encounters ? '' : joinedRoomCode(location.search)
 const form = {
   name: String(read('name', '')),
   code: joinCode,
@@ -57,6 +60,7 @@ const history = []
 const page = () => history.at(-1)?.name
 const player = () => game?.players[myId]
 const recovery = reconnectDialog(quit)
+let excerpt = null
 const playing = () => game?.status === 'playing' && page() === 'play' && !recovery.open
 const settingsChanged = () => {
   audio.volume(prefs.volume)
@@ -103,6 +107,7 @@ const input = controls({
 })
 
 function safeSave() {
+  if (encounters) return
   if (game && game.mode === 'story' && !game.team && game.status === 'playing' && !player().down) {
     if (!checkpoint(game) && !storageWarning) {
       storageWarning = true
@@ -157,7 +162,10 @@ function render() {
   let html = ''
   switch (name) {
     case 'menu':
-      html = pages.menu(prefs, reconnectCode())
+      html = pages.menu(prefs, encounters ? '' : reconnectCode(), encounters)
+      break
+    case 'encounter':
+      html = pages.encounter(prefs, arg)
       break
     case 'story':
     case 'challenge':
@@ -176,7 +184,7 @@ function render() {
       html = pages.invite(info, invitationURL(info.code, location.href))
       break
     case 'pause':
-      html = pages.pause(game, player(), info)
+      html = pages.pause(game, player(), info, excerpt)
       break
     case 'leave':
       html = pages.confirmLeave(game)
@@ -212,7 +220,7 @@ function render() {
       html = pages.finished(null, null, arg)
       break
     case 'ending':
-      html = pages.finished(game, info)
+      html = pages.finished(game, info, null, excerpt)
       break
     case 'puzzle':
       screen.replaceChildren()
@@ -255,6 +263,7 @@ function quit() {
   client = null
   info = null
   game = null
+  excerpt = null
   myId = '1'
   interactions = []
   aimed = null
@@ -279,7 +288,7 @@ function start(s, id = '1') {
   lastSave = s.time
   resetAim()
   single('play')
-  hud.init(game, player(), prefs.swapStick)
+  hud.init(game, player(), prefs.swapStick, excerpt)
   hud.feedback('door')
   if (s.team && !isTouch && !input.locked()) hud.tip('点击画面锁定视角　G 集合　J 地图')
   if (!s.team && s.time === 0) safeSave()
@@ -296,7 +305,7 @@ function screenChanged() {
   if (game.status !== 'playing') {
     if (page() !== 'ending') {
       const win = game.status === 'won'
-      record(game)
+      if (!encounters) record(game)
       notify('')
       voice.stop()
       single('ending')
@@ -413,6 +422,7 @@ function react() {
         break
       case 'repel':
         if (here) {
+          if (playing()) scene.repel(game, p, e.who)
           audio.cue('repel')
           msg('手电光驱散了红衣')
         }
@@ -589,6 +599,16 @@ function command(cmd, value) {
     return
   }
   if (cmd === 'back') return back()
+  if (encounters) {
+    if (cmd === 'encounter' && page() === 'menu' && Object.hasOwn(encounters, value)) {
+      return open('encounter', encounters[value])
+    }
+    if (cmd === 'enter' && page() === 'encounter') {
+      excerpt = history.at(-1).arg
+      return start(structuredClone(excerpt.state))
+    }
+    if (cmd === 'retry' && excerpt) return start(structuredClone(excerpt.state))
+  }
   if (cmd === 'noteBack') {
     if (page() === 'read') back()
     return
@@ -834,7 +854,7 @@ function sync(timestamp) {
       precision -= 1 / 60
     }
     if (game.seq > seq || game.status !== 'playing') react()
-    if (game.time - lastSave >= 16 && game.mode === 'story') safeSave()
+    if (!encounters && game.time - lastSave >= 16 && game.mode === 'story') safeSave()
   }
 }
 function animate(ms) {

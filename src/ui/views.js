@@ -81,31 +81,38 @@ function difficulty(opts) {
     '</p></div>'
   )
 }
-export function menu(opts, recent = '') {
-  const file = saved()
-  const lines = [
-    ...(file ? [['continue', '继续调查']] : []),
-    ['story', file ? '重新调查' : '单人剧情'],
-    ['challenge', '限时挑战'],
-    ['online', '联机合作' + (recent ? '<small>重连 ' + esc(recent) + '</small>' : '')],
-  ]
+export function menu(opts, recent = '', encounters = null) {
+  const file = !encounters && saved()
+  const lines = encounters
+    ? Object.entries(encounters).map(([key, item]) => [
+        'encounter',
+        item.title + '<small>' + item.location + '</small>',
+        key,
+      ])
+    : [
+        ...(file ? [['continue', '继续调查']] : []),
+        ['story', file ? '重新调查' : '单人剧情'],
+        ['challenge', '限时挑战'],
+        ['online', '联机合作' + (recent ? '<small>重连 ' + esc(recent) + '</small>' : '')],
+      ]
   return (
     '<div class="title-stage">' +
     tools(opts) +
     '<div class="front">' +
     '<header class="mast"><h1><img src="' +
     title +
-    '" alt="第零层"/></h1><div class="subname"><i></i>雨夜筒子楼' +
-    seal('肆零肆') +
+    '" alt="第零层"/></h1><div class="subname"><i></i>' +
+    (encounters ? '雨夜试胆' + seal('片段') : '雨夜筒子楼' + seal('肆零肆')) +
     '<i></i></div></header>' +
     '<nav class="main-actions" aria-label="主菜单">' +
     lines
       .map(
-        ([cmd, text], i) =>
+        ([cmd, text, value], i) =>
           '<button class="title-option' +
           (i === 0 ? ' chosen' : '') +
           '" data-cmd="' +
           cmd +
+          (value ? '" data-value="' + value : '') +
           '"><span class="dot-diamond"></span>' +
           text +
           (cmd === 'continue' ? '<small>' + esc(locationName(file, file.players['1'].room)) + '</small>' : '') +
@@ -114,12 +121,31 @@ export function menu(opts, recent = '') {
       .join('') +
     '</nav></div><footer class="title-bottom"><button data-cmd="controls">' +
     icon('help') +
-    '操作说明</button><i></i><button data-cmd="records">' +
-    icon('book') +
-    '调查档案</button></footer>' +
+    '操作说明</button><i></i>' +
+    (encounters
+      ? '<button data-cmd="credits">' + icon('book') + '制作与许可'
+      : '<button data-cmd="records">' + icon('book') + '调查档案') +
+    '</button></footer>' +
     '<div class="listen">' +
     icon('headphones') +
-    '建议佩戴耳机</div><div class="portrait-hint">横屏游玩，视野更开阔</div></div>'
+    (encounters ? '含突发音效，请先调低音量' : '建议佩戴耳机') +
+    '</div><div class="portrait-hint">横屏游玩，视野更开阔</div></div>'
+  )
+}
+export function encounter(opts, item) {
+  return frame(
+    heading('试胆 · ' + item.location, item.title),
+    '<div class="prose"><p>' +
+      item.lead +
+      '</p><p>' +
+      item.action +
+      '</p><blockquote>' +
+      (opts.frights
+        ? '含突然贴近的面孔和突发音效。请先调低音量。'
+        : '近身惊吓已关闭。可在设置中开启。真实敌人仍会造成伤害。') +
+      '</blockquote></div>',
+    btn('options', '设置') + btn('enter', '进入现场' + icon('next'), 'primary'),
+    'excerpt',
   )
 }
 export function intro(opts, mode) {
@@ -245,8 +271,23 @@ export function invite(info, url) {
   }
   return frame(heading(headingText, '邀请同伴'), body, btn('back', '返回房间') + copy, 'invite')
 }
-export function pause(s, p, info) {
+export function pause(s, p, info, excerpt = null) {
   const coop = !!info
+  if (excerpt)
+    return frame(
+      heading('试胆 · ' + excerpt.title, '已暂停'),
+      '<div class="prose"><p>' +
+        excerpt.hint +
+        '</p></div><div class="pause-actions">' +
+        btn('resume', '继续' + icon('next'), 'primary') +
+        btn('retry', '重玩本段') +
+        btn('controls', '操作说明') +
+        btn('options', '设置') +
+        btn('return', '换一段') +
+        '</div>',
+      '<small>试胆不保存进度，不影响剧情存档</small>',
+      'narrow',
+    )
   return frame(
     heading(
       coop ? '房间 ' + esc(info.code) + ' · 仍在进行' : locationName(s, p.room),
@@ -513,7 +554,7 @@ export function choiceView(s) {
     'final-choice',
   )
 }
-export function finished(s, info, memory) {
+export function finished(s, info, memory, excerpt = null) {
   const won = memory || s.status === 'won'
   const key = memory || s.ending
   const data = endings[key]
@@ -532,7 +573,8 @@ export function finished(s, info, memory) {
           : '注意调查手册中的目标房间，优先带走红色磁带。',
       ]
   let options = btn('return', '回主菜单')
-  if (info)
+  if (excerpt) options = btn('return', '换一段') + btn('retry', '重玩本段', 'primary')
+  else if (info)
     options += info.host === info.id ? btn('backRoom', '回到房间', 'primary') : '<small>等待房主</small>'
   else if (!memory) {
     if (!won && s.mode === 'story' && saved()) options += btn('continue', '从存档继续', 'primary')

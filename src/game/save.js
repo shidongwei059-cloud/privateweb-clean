@@ -2,7 +2,7 @@ import { VERSION, rules } from './engine.js'
 import { layouts, floorRooms, clamp, free } from './world.js'
 import { names } from './story.js'
 
-const root = 'floor-zero/v1/'
+const root = import.meta.env?.MODE === 'encounters' ? 'floor-zero/encounters/' : 'floor-zero/v1/'
 const volatile = new Set()
 const memory = {}
 const inFile = globalThis.location?.protocol === 'file:'

@@ -586,7 +586,7 @@ function chase(s, e, dt, cfg) {
     e.light = clamp(e.light + (lit ? dt * 0.81 : -dt * 0.19), 0, 1)
     if (e.light >= 1) {
       e.dead = s.time
-      event(s, 'repel', { room: e.room })
+      event(s, 'repel', { room: e.room, who: e.id })
       return
     }
     if (lit && d > 1.35) e.stun = s.time + 0.08

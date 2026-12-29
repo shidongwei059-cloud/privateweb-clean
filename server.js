@@ -48,11 +48,12 @@ async function serve(req, res, root) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
     return res.end('{"ok":true}')
   }
-  // Only the entry point and built assets are public. No fallback to the
+  // Only the entry points and built assets are public. No fallback to the
   // workspace, directory indexes, source maps, or arbitrary decoded paths.
   const entry = path === '/' || path === '/index.html'
-  if (!entry && !/^\/assets\/[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(path)) return empty(404)
-  const filename = entry ? 'index.html' : path.slice(1)
+  const trial = path === '/try' || path === '/try/' || path === '/try/index.html'
+  if (!entry && !trial && !/^\/assets\/[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(path)) return empty(404)
+  const filename = entry ? 'index.html' : trial ? 'try/index.html' : path.slice(1)
   const mime = types[extname(filename)]
   if (!mime) return empty(404)
   let target = join(root, filename)
@@ -106,6 +107,7 @@ if (fileURLToPath(import.meta.url) === process.argv[1]) {
   server.listen(port, host, () => {
     const { address, port: activePort } = server.address()
     console.log('《第零层》联机服务器已启动，端口 ' + activePort)
+    console.log('单人试胆可在下方网址末尾加上 try/')
     if (address === '0.0.0.0' || address === '127.0.0.1') {
       console.log('本机游戏  http://127.0.0.1:' + activePort + '/')
     }

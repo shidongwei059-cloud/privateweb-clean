@@ -62,6 +62,7 @@ for (const file of [
   add(file, await readFile(join(root, file)))
 }
 const offline = await readFile(join(root, 'offline/index.html'))
+const sampler = await readFile(join(root, 'dist/try/index.html'))
 add('offline/index.html', offline)
 add('play.mjs', server.outputFiles[0].contents)
 add(
@@ -100,7 +101,9 @@ const archive = zipSync(files)
 await mkdir(out, { recursive: true })
 await Promise.all([
   writeFile(join(out, 'FloorZero.html'), offline),
+  writeFile(join(out, 'Trial.html'), sampler),
   writeFile(join(out, 'FloorZero.zip'), archive),
 ])
 console.log('单人离线版', join(out, 'FloorZero.html'), offline.length, 'bytes')
+console.log('试胆版', join(out, 'Trial.html'), sampler.length, 'bytes')
 console.log('联机与源码包', join(out, 'FloorZero.zip'), archive.length, 'bytes')

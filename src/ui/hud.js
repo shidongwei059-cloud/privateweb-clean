@@ -79,7 +79,9 @@ export function createHUD(touch) {
     txt('tip', text)
     tipTimer = setTimeout(() => txt('tip', ''), time)
   }
-  function init(s, p, swapStick) {
+  let excerpt
+  function init(s, p, swapStick, sample = null) {
+    excerpt = sample
     mode('cooperative', s.team)
     mode('timed', s.mode === 'challenge')
     toggle('challenge', s.mode === 'challenge')
@@ -112,14 +114,25 @@ export function createHUD(touch) {
   function draw(s, p, available, target, project, prefs) {
     const f = s.flags,
       goal = objective(s, p)
+    // The sampler lets the player continue freely after each encounter.
+    // Return to the real investigation objective after the opening prompt.
+    if (
+      excerpt &&
+      (p.room !== excerpt.state.players[1].room ||
+        s.time - excerpt.state.time > 10 ||
+        (p.room === 'home' && s.notes.includes('home')))
+    )
+      excerpt = null
+    const task = excerpt?.hint || goal.label
+    const guide = prefs.guide && (!excerpt || p.room === 'home')
     const seen = lastRoom === p.room
     if (!seen) {
       lastRoom = p.room
       txt('room', locationName(s, p.room))
     }
-    if (lastStep !== goal.label) {
-      lastStep = goal.label
-      txt('purpose', goal.label)
+    if (lastStep !== task) {
+      lastStep = task
+      txt('purpose', task)
     }
     if (s.mode === 'challenge') {
       txt('timer', formatTime(Math.ceil(s.remaining)))
@@ -170,8 +183,8 @@ export function createHUD(touch) {
       for (const opt of available) {
         const distance = dist(p, opt)
         if (opt !== target && !opt.goal && (!prefs.labels || distance > 3.5 || !clear(p.room, p, opt))) continue
-        if (!prefs.guide && opt.goal && distance > 2.2 && opt !== target) continue
-        if (opt !== target && !prefs.labels && !(opt.goal && prefs.guide)) continue
+        if (!guide && opt.goal && distance > 2.2 && opt !== target) continue
+        if (opt !== target && !prefs.labels && !(opt.goal && guide)) continue
         const location = project(opt)
         if (
           !location.visible ||
@@ -181,7 +194,7 @@ export function createHUD(touch) {
           location.y < 0.075
         )
           continue
-        if (!prefs.guide && !clear(p.room, p, opt)) continue
+        if (!guide && !clear(p.room, p, opt)) continue
         if (opt.goal) goalInView = true
         if (!labels[n]) {
           const node = document.createElement('i')
@@ -191,15 +204,13 @@ export function createHUD(touch) {
         const node = labels[n++]
         node.hidden = false
         node.className =
-          (opt.goal && prefs.guide ? 'target ' : '') +
-          (target === opt ? 'ready ' : '') +
-          (opt.locked ? 'closed' : '')
+          (opt.goal && guide ? 'target ' : '') + (target === opt ? 'ready ' : '') + (opt.locked ? 'closed' : '')
         node.style.left = location.x * 100 + '%'
         node.style.top = location.y * 100 + '%'
       }
     for (; n < labels.length; n++) labels[n].hidden = true
     toggle('direction', false)
-    if (prefs.guide && !goalInView && !p.down && !p.hidden && !target) {
+    if (guide && !goalInView && !p.down && !p.hidden && !target) {
       const a = available.find((o) => o.key === goal.spot)
       if (a) {
         const bearingTo = wrap(bearing(p, a) - p.yaw)

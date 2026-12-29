@@ -5,23 +5,29 @@ import { viteSingleFile } from 'vite-plugin-singlefile'
 import { attachRooms } from './socket-server.js'
 
 const host = process.env.CODEX_PREVIEW_HOST
-export default defineConfig(({ mode }) => ({
+const single = (mode) => mode === 'offline' || mode === 'encounters'
+export default defineConfig(async ({ mode }) => ({
   base: './',
-  publicDir: mode === 'offline' ? false : 'public',
+  publicDir: single(mode) ? false : 'public',
+  define: {
+    __ENCOUNTERS__:
+      mode === 'encounters' ? JSON.stringify((await import('./tools/encounters.mjs')).encounters()) : 'null',
+  },
   // Keep the background builder separately cacheable on the web; only the
   // downloadable single-page edition needs a blob-backed worker.
   resolve: {
     alias: {
       '#room-worker':
         fileURLToPath(new URL('./src/render/room.worker.js', import.meta.url)) +
-        (mode === 'offline' ? '?worker&inline' : '?worker'),
+        (single(mode) ? '?worker&inline' : '?worker'),
     },
   },
   server: { port: 3000, strictPort: true, allowedHosts: host ? [host] : [] },
   plugins: [
     {
       name: 'floor-zero-homescreen',
-      transformIndexHtml() {
+      transformIndexHtml(html) {
+        if (mode === 'encounters') return html.replace('<title>第零层 · 雨夜筒子楼', '<title>第零层 · 试胆')
         if (mode === 'offline') return
         return [
           { tag: 'link', attrs: { rel: 'manifest', href: './assets/game.webmanifest' }, injectTo: 'head' },
@@ -33,7 +39,7 @@ export default defineConfig(({ mode }) => ({
       name: 'floor-zero-compression',
       apply: 'build',
       generateBundle(_, bundle) {
-        if (mode === 'offline') return
+        if (single(mode)) return
         for (const file of Object.values(bundle)) {
           if (!/\.(css|js)$/.test(file.fileName)) continue
           const source = file.type === 'chunk' ? file.code : file.source
@@ -55,7 +61,10 @@ export default defineConfig(({ mode }) => ({
         server.httpServer.once('close', () => rooms.close())
       },
     },
-    ...(mode === 'offline' ? [viteSingleFile()] : []),
+    ...(single(mode) ? [viteSingleFile()] : []),
   ],
-  build: { outDir: mode === 'offline' ? 'offline' : 'dist', chunkSizeWarningLimit: 1100 },
+  build: {
+    outDir: mode === 'encounters' ? 'dist/try' : mode === 'offline' ? 'offline' : 'dist',
+    chunkSizeWarningLimit: 1100,
+  },
 }))

@@ -5,9 +5,10 @@
   "private": true,
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && npm run encounters",
     "preview": "node server.js",
     "offline": "vite build --mode offline",
+    "encounters": "vite build --mode encounters",
     "start": "node server.js",
     "test": "node --test tests/*.test.js",
     "check": "npm test && npm run build && npm run offline",

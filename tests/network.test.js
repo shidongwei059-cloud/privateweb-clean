@@ -305,6 +305,8 @@ test('static server only exposes built files, honors caching, HEAD and health ch
   const dist = await mkdtemp(join(tmpdir(), 'zero-test-'))
   t.after(() => rm(dist, { recursive: true, force: true }))
   await mkdir(join(dist, 'assets'))
+  await mkdir(join(dist, 'try'))
+  await writeFile(join(dist, 'try/index.html'), '试胆')
   await writeFile(join(dist, 'index.html'), '第零层')
   await writeFile(join(dist, 'assets/index-abcD2345.js'), 'void 0')
   const { gzipSync } = await import('node:zlib')
@@ -314,6 +316,12 @@ test('static server only exposes built files, honors caching, HEAD and health ch
   const index = await get('/')
   assert.equal(index.headers.get('cache-control'), 'no-cache')
   assert.equal(await index.text(), '第零层')
+  for (const path of ['/try', '/try/', '/try/index.html']) {
+    const trial = await get(path)
+    assert.equal(trial.headers.get('cache-control'), 'no-cache')
+    assert.match(trial.headers.get('content-type'), /text\/html/)
+    assert.equal(await trial.text(), '试胆')
+  }
   const script = await get('/assets/index-abcD2345.js?v=2', 'HEAD')
   assert.match(script.headers.get('cache-control'), /immutable/)
   assert.match(script.headers.get('content-type'), /javascript/)
@@ -331,6 +339,8 @@ test('static server only exposes built files, honors caching, HEAD and health ch
   assert.deepEqual(await (await get('/healthz')).json(), { ok: true })
   for (const path of [
     '/assets/',
+    '/try/other.html',
+    '/try/scene.js',
     '/assets/index-abcD2345.js.map',
     '/assets/..%2findex.html',
     '/server.js',

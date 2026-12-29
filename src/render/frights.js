@@ -65,6 +65,27 @@ export function frights(sound) {
     lastShriek = now
     sound.cue(actor.type === 'bride' ? 'shriek' : 'gasp', pan(p, actor), 0.79)
   }
+  function watchingBride(p, foe) {
+    return foe.type === 'bride' && foe.room === p.room && p.torch && dist(foe, p) < 8.55 && facing(p, foe, 0.3)
+  }
+  function canStart(s) {
+    return !pending && !seen && s.time - lastShriek > 8 && s.time - lastStrike > 3
+  }
+  function waitForBride(s, foe) {
+    beat = { room: foe.room, type: 'bride', id: foe.id, age: 0, hush: 0, wait: true, since: s.time }
+  }
+  // A graphics stall can span the entire final half second of the light
+  // meter. Latch the position on the simulation clock, before the enemy
+  // is removed. Check the witness's aim again when a frame is available.
+  function repel(s, p, id) {
+    if (p.hidden || p.down || p.offline || s.status !== 'playing' || !canStart(s)) return
+    const foe = s.enemies.find((e) => e.id === id)
+    if (!foe?.dead || foe.light < 1 || !watchingBride(p, foe)) return
+    if (!beat) waitForBride(s, foe)
+    if (beat.wait && beat.id === id) {
+      beat.release = { x: foe.x, z: foe.z, light: foe.light, dead: foe.dead }
+    }
+  }
   function track(s, p, dt, playing, enabled) {
     if (
       !s ||
@@ -99,28 +120,27 @@ export function frights(sound) {
       // reading it; its display time never consumes the motion itself.
       beat = { room: 'home', type: 'drowned', age: 0, hush: 0.48 + ((s.seed >>> 4) % 33) * 0.014 }
     }
-    if (!beat && !seen && s.time - lastShriek > 8 && s.time - lastStrike > 3) {
+    if (!beat && canStart(s)) {
       // Only the investigator looking directly into the veil sees the
       // parting rush. Illumination by a teammate through a wall won't do it.
       const ghost = s.enemies.find(
-        (e) =>
-          e.type === 'bride' &&
-          e.room === p.room &&
-          e.light > 0.57 &&
-          p.torch &&
-          (!e.dead || s.time - e.dead < 0.25) &&
-          facing(p, e, 0.3) &&
-          dist(e, p) < 8.55,
+        (e) => e.light > 0.57 && (!e.dead || s.time - e.dead < 0.25) && watchingBride(p, e),
       )
-      if (ghost) {
-        beat = { room: p.room, type: 'bride', id: ghost.id, age: 0, hush: 0, wait: true }
-      }
+      if (ghost) waitForBride(s, ghost)
     }
     if (!beat) return
     const b = beat
     if (b.id && b.wait) {
-      const foe = s.enemies.find((e) => e.id === b.id)
-      if (!foe || !p.torch || !facing(p, foe, 0.32) || foe.light < 0.42 || foe.strike || b.age > 1.34) {
+      const foe = b.release || s.enemies.find((e) => e.id === b.id)
+      if (
+        !foe ||
+        !p.torch ||
+        !facing(p, foe, 0.32) ||
+        dist(foe, p) >= 8.55 ||
+        foe.light < 0.42 ||
+        foe.strike ||
+        (!b.release && s.time - b.since > 1.34)
+      ) {
         beat = null
         return
       }
@@ -128,7 +148,6 @@ export function frights(sound) {
         b.inhale = true
         sound.cue('intake', pan(p, foe), 0.94)
       }
-      b.age += dt
       if (!foe.dead) return
       if (foe.light < 1) {
         beat = null
@@ -137,7 +156,7 @@ export function frights(sound) {
       b.wait = false
       b.start = { x: foe.x, y: 1.714, z: foe.z }
       b.age = 0
-      seen = foe.id
+      seen = b.id
     }
     // On very slow software drivers avoid skipping from the first dark
     // frame to the end of the reveal while a shader is uploading.
@@ -218,6 +237,7 @@ export function frights(sound) {
   }
   return {
     track,
+    repel,
     photo,
     reset,
     lunge,

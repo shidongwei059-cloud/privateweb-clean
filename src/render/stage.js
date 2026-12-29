@@ -458,6 +458,9 @@ export async function stage(canvas, settings, audio) {
         photoPending = true
       }
     },
+    repel(s, p, id) {
+      if (settings.frights) fright.repel(s, p, id)
+    },
     project,
     load,
     software,

@@ -67,6 +67,12 @@
 .dialog.narrow {
   max-width: 422px;
 }
+.dialog.excerpt {
+  max-width: 548px;
+}
+.excerpt .prose blockquote {
+  margin-bottom: 0;
+}
 .paperhead {
   flex-shrink: 0;
   position: relative;
@@ -1097,6 +1103,10 @@
   }
   .intro .prose {
     font-size: 13px;
+  }
+  .excerpt .prose {
+    font-size: 13px;
+    line-height: 1.58;
   }
   .intro .prose blockquote {
     margin-bottom: 0;

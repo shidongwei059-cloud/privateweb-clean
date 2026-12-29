@@ -1,4 +1,4 @@
-// Run after building both formats. Browser-only controls are exercised against
+// Run after building all formats. Browser-only controls are exercised against
 // the actual output. The only fixtures are real saves produced by a playthrough.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
@@ -20,6 +20,7 @@ gameServer.server.listen(0, '127.0.0.1')
 await once(gameServer.server, 'listening')
 const url = 'http://127.0.0.1:' + gameServer.server.address().port + '/'
 const file = new URL('../offline/index.html', import.meta.url).href
+const sampler = new URL('../dist/try/index.html', import.meta.url).href
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
 const errors = []
 const waitPage = (page, name) => page.locator('#game[data-page="' + name + '"]').waitFor({ state: 'attached' })
@@ -35,7 +36,16 @@ const shot = async (page, name) => {
 }
 const store = 'floor-zero/v1/'
 
-async function openPage({ touch = false, offline = false, quality = 'low', width, height, transport } = {}) {
+async function openPage({
+  touch = false,
+  offline = false,
+  quality = 'low',
+  width,
+  height,
+  transport,
+  trial = false,
+} = {}) {
+  const source = trial ? sampler : offline ? file : url
   const page = await browser.newPage({
     hasTouch: touch,
     isMobile: touch,
@@ -57,19 +67,24 @@ async function openPage({ touch = false, offline = false, quality = 'low', width
     // The single-file build starts its worker from a local Blob. It remains
     // disconnected from the network, including on first load and reload.
     if (offline && /^blob:null\/[a-f0-9-]+$/i.test(req.url())) return
-    if (!req.url().startsWith(offline ? file : url) && !req.url().startsWith('data:'))
+    if (!req.url().startsWith(source) && !req.url().startsWith('data:'))
       errors.push('Unexpected request: ' + req.url().slice(0, 100))
   })
   await page.addInitScript(
-    ({ store, quality }) => {
+    ({ store, quality, trial }) => {
+      if (trial) {
+        localStorage.setItem(store + 'journey', 'untouched')
+        localStorage.setItem(store + 'preferences', 'untouched')
+        store = 'floor-zero/encounters/'
+      }
       if (!localStorage.getItem(store + 'preferences')) {
         localStorage.setItem(store + 'preferences', JSON.stringify({ quality, difficulty: 'calm' }))
       }
     },
-    { store, quality },
+    { store, quality, trial },
   )
   if (transport) await page.routeWebSocket(/\/room$/, transport)
-  await page.goto(offline ? file : url)
+  await page.goto(source)
   await waitPage(page, 'menu')
   await validFrame(page)
   return page
@@ -81,6 +96,59 @@ async function validFrame(page) {
     return gl && !gl.isContextLost() ? gl.getError() : -1
   })
   assert.equal(status, 0, 'the WebGL renderer must not leave failed draws in the queue')
+}
+
+async function encounters() {
+  const page = await openPage({ touch: true, offline: true, trial: true })
+  const tap = (key, value) => button(page, key, value).tap()
+  await shot(page, 'trial-menu')
+  assert.equal(await page.locator('button[data-cmd=encounter]').count(), 4)
+  for (const name of ['photo', 'curtain', 'veil', 'chase']) {
+    await tap('encounter', name)
+    await waitPage(page, 'encounter')
+    if (name === 'photo') {
+      await tap('options')
+      await tap('toggle', 'flashes')
+      await tap('back')
+      await waitPage(page, 'encounter')
+      await shot(page, 'trial-info')
+    }
+    await tap('enter')
+    await waitPage(page, 'play')
+    if (name === 'photo') {
+      await page.locator('#interact:visible').filter({ hasText: '全家福' }).tap()
+      await waitPage(page, 'read')
+      await page.locator('.evidence footer button').tap()
+    }
+    if (name === 'chase') {
+      await page.waitForFunction(() => Number(document.getElementById('hp').textContent) < 100)
+    } else {
+      const reveal = page.locator('#game.startled')
+      await reveal.waitFor({ state: 'attached' })
+      if (qaDir) await page.screenshot({ path: qaDir + '/trial-' + name + '.jpg', quality: 93 })
+      await reveal.waitFor({ state: 'detached' })
+      assert.equal(await page.locator('#hp').innerText(), '100')
+    }
+    await validFrame(page)
+    await tap('pause')
+    await waitPage(page, 'pause')
+    if (name === 'chase') {
+      await shot(page, 'trial-pause')
+      await tap('retry')
+      await waitPage(page, 'play')
+      await page.locator('#hp').filter({ hasText: '100' }).waitFor()
+      await tap('pause')
+    }
+    await tap('return')
+    await waitPage(page, 'menu')
+    console.log('PASS interactive sample', name)
+  }
+  const read = (k) => page.evaluate((key) => localStorage.getItem(key), k)
+  assert.equal(await read(store + 'journey'), 'untouched')
+  assert.equal(await read(store + 'preferences'), 'untouched')
+  assert.equal(await read('floor-zero/encounters/journey'), null)
+  assert.equal(JSON.parse(await read('floor-zero/encounters/preferences')).flashes, false)
+  await page.close()
 }
 
 async function graphicsRecovery() {
@@ -489,8 +557,12 @@ async function sharedPhoto(a, b) {
   // throughout the event, including while the first player is reading.
   for (const page of [a, b]) {
     await page.bringToFront()
-    await Promise.all([page.keyboard.down('w'), page.waitForTimeout(1120).then(() => page.keyboard.up('w'))])
-    await page.locator('#interact:visible').filter({ hasText: '404' }).tap()
+    // The server walks while the player holds W, even if the renderer
+    // stalls. Start timing only after Chromium has delivered the key-down.
+    await page.keyboard.down('w')
+    await page.waitForTimeout(940)
+    await page.keyboard.up('w')
+    await page.locator('#interact:visible').filter({ hasText: '进入 404' }).tap({ timeout: 10000 })
     await page.locator('#interact:visible').filter({ hasText: '全家福' }).waitFor()
   }
   await b.evaluate(() => {
@@ -614,6 +686,7 @@ try {
   if (test('puzzles')) await mechanisms()
   if (test('transfer')) await transfer()
   if (test('coop')) await coop()
+  if (test('encounters')) await encounters()
   assert.deepEqual(errors, [])
 } catch (e) {
   for (const c of browser.contexts()) {

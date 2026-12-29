@@ -103,6 +103,59 @@ test('only a witness looking at the banished bride sees her final rush', () => {
     assert.deepEqual(s, old)
   }
 })
+test('a witnessed banishment survives a missed render window and never fires twice', () => {
+  for (const outcome of ['watch', 'away', 'turn', 'dark', 'cancel', 'other', 'wrong target']) {
+    const { s, p, track, film, tick, cues } = fixture()
+    const ghost = { id: 92, type: 'bride', room: 'hall', x: 0, z: -4, light: 1, dead: 13 }
+    s.enemies = [ghost]
+    s.time = ghost.dead
+    p.yaw = outcome === 'away' ? Math.PI : 0
+    p.torch = true
+    track.repel(s, p, outcome === 'wrong target' ? 93 : ghost.id)
+    // No frames were presented while the server retired the actor.
+    s.enemies = []
+    s.time += 1.85
+    p.yaw = outcome === 'turn' ? Math.PI : 0
+    if (outcome === 'cancel') tick(true, false)
+    if (outcome === 'dark') p.torch = false
+    if (outcome === 'other') p.room = 'home'
+    const poses = film(15, 0.75)
+    if (outcome === 'watch') {
+      assert.ok(poses.filter((o) => o.fear > 0.72 && o.id === 92).length >= 3)
+      assert.equal(track.departed, ghost.id)
+      s.time += 30
+      s.enemies = [ghost]
+      ghost.dead = s.time
+      track.repel(s, p, ghost.id)
+      assert.equal(film().length, 0)
+      assert.deepEqual(
+        cues.map((c) => c.name),
+        ['intake', 'shriek'],
+      )
+    } else {
+      assert.deepEqual(poses, [], outcome)
+      assert.deepEqual(cues, [], outcome)
+    }
+  }
+})
+test('light anticipation uses game time even when frames take longer than the simulation step', () => {
+  const { s, p, tick, cues, film } = fixture()
+  const ghost = { id: 23, type: 'bride', room: 'hall', x: 0, z: -4, light: 0.6, dead: 0 }
+  s.enemies = [ghost]
+  p.yaw = 0
+  p.torch = true
+  for (const t of [9, 9.17, 9.34]) {
+    s.time = t
+    tick(true, true, 0.75)
+  }
+  s.time = ghost.dead = 9.51
+  ghost.light = 1
+  assert.ok(film().some((o) => o.veil === 1))
+  assert.deepEqual(
+    cues.map((c) => c.name),
+    ['intake', 'shriek'],
+  )
+})
 test('physical contact peaks with damage at 620 ms, out of reach the strike still plays without pulling the model', () => {
   assert.equal(strikePose(0.287, 0.9).contact, 0)
   assert.equal(strikePose(0.62, 1.12).contact, 1)
