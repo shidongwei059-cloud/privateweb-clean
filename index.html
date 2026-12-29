@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+    <meta name="theme-color" content="#0a0d0d" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="第零层" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      name="description"
+      content="二十年后，早已停机的家中座机再次来电。走进雨夜筒子楼，追查四楼住户失踪的真相。支持单人剧情、限时挑战和多人合作。"
+    />
+    <title>第零层 · 雨夜筒子楼</title>
+    <link rel="icon" type="image/svg+xml" href="./src/ui/seal.svg?inline" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <main id="game" class="menu">
+      <canvas id="view" tabindex="-1" aria-label="第零层，第一人称探索场景"></canvas>
+      <div id="hands" aria-hidden="true">
+        <img id="lightHand" src="./src/maps/torch.webp" alt="" draggable="false" />
+        <div id="pistol"><img src="./src/maps/flare.webp" alt="" draggable="false" /><i></i></div>
+      </div>
+      <div id="film" aria-hidden="true"></div>
+      <div id="vignette" aria-hidden="true"></div>
+      <div id="impact" aria-hidden="true"></div>
+      <div id="closet" aria-hidden="true"></div>
+      <div id="hud" hidden></div>
+      <div id="transition" aria-hidden="true"></div>
+      <div id="screen" hidden></div>
+      <div id="notice" role="status" aria-live="polite"></div>
+      <div id="loader" role="status">
+        <img src="./src/maps/title.webp" alt="第零层" /><span>正在进入四号楼</span><i></i>
+      </div>
+      <noscript>请在支持 JavaScript 与 WebGL 2 的浏览器中打开游戏。</noscript>
+    </main>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

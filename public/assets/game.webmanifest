@@ -1,0 +1,16 @@
+{
+  "name": "第零层 · 雨夜筒子楼",
+  "short_name": "第零层",
+  "lang": "zh-CN",
+  "start_url": "../",
+  "id": "../",
+  "scope": "../",
+  "display": "standalone",
+  "orientation": "landscape",
+  "theme_color": "#0a0d0d",
+  "background_color": "#0a0d0d",
+  "icons": [
+    { "src": "seal192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "seal512.png", "type": "image/png", "sizes": "512x512" }
+  ]
+}

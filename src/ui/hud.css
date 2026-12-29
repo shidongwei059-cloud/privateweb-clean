@@ -1,0 +1,880 @@
+/* The HUD is sparse at rest. The lower corners carry survival tools on touch. */
+#hud {
+  pointer-events: none;
+  touch-action: none;
+  overflow: hidden;
+  text-shadow: 0 1px 5px #000;
+}
+#hud button,
+#walk {
+  pointer-events: auto;
+  touch-action: none;
+}
+#hud kbd {
+  font: 600 12px var(--sans);
+  border: 1px solid #e3ddc98a;
+  padding: 1px 6px;
+  border-radius: 3px;
+  line-height: 1.6;
+  color: #f9e5c4;
+}
+#hands {
+  transition: opacity 0.17s;
+}
+.menu #hands,
+.hiding #hands,
+.down #hands {
+  visibility: hidden;
+}
+#lightHand,
+#pistol {
+  position: absolute;
+  bottom: -9%;
+  width: min(48dvh, 28vw);
+}
+#lightHand {
+  right: -2%;
+  filter: brightness(1.06);
+  transition: filter 0.17s;
+}
+#pistol {
+  left: -1.2%;
+  bottom: -15.5%;
+  width: min(51dvh, 30vw);
+  transform-origin: 20% 79%;
+  filter: brightness(0.81);
+}
+#pistol img {
+  display: block;
+  width: 100%;
+}
+#pistol i {
+  position: absolute;
+  top: -23%;
+  right: -24%;
+  width: 60%;
+  aspect-ratio: 1;
+  background: radial-gradient(
+    closest-side,
+    #ffecca,
+    rgba(255, 166, 54, 0.73) 15%,
+    rgba(248, 82, 17, 0.17) 47%,
+    transparent 99%
+  );
+  opacity: 0;
+}
+#game:not(.armed) #pistol,
+#game:not(.armed) #ammo,
+#game:not(.armed) .fire-btn {
+  display: none;
+}
+.lights-out #lightHand,
+.lights-out #pistol {
+  filter: brightness(0.43) saturate(0.68);
+}
+#pistol.recoil {
+  animation: recoil 1.15s ease-out;
+}
+#pistol.recoil i {
+  animation: flame 0.21s ease-out;
+}
+@keyframes flame {
+  0% {
+    opacity: 1;
+    transform: scale(0.7);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.36);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+@keyframes recoil {
+  0% {
+    transform: none;
+  }
+  5% {
+    transform: rotate(-14deg) translateX(-7%);
+    filter: brightness(1.8);
+  }
+  18% {
+    transform: rotate(-8deg);
+  }
+  46% {
+    transform: translate(-12%, 39%) rotate(18deg);
+  }
+  64% {
+    transform: translate(-11%, 40%) rotate(17deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+#game.reduced #pistol.recoil,
+#game.no-flash #pistol.recoil i {
+  animation: none;
+}
+#game.no-flash #pistol.recoil {
+  animation: none;
+}
+#game.engaged #vignette {
+  box-shadow:
+    inset 0 5.6em 4em -4em #03101469,
+    inset 0 -5.6em 5em -3em #03050896;
+}
+#goal {
+  position: absolute;
+  left: var(--sx);
+  top: var(--top);
+  font-size: 14px;
+  line-height: 1.6;
+  display: grid;
+  gap: 6px;
+}
+#goal > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#goal i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  border: 1px solid #e9c486;
+  box-shadow: 0 0 0 2px #171915c9;
+}
+#room {
+  font: 600 clamp(17px, 1.42vw, 24px) var(--serif);
+  color: #f5f0df;
+  letter-spacing: 0.13em;
+}
+#purpose {
+  font-size: clamp(13px, 1.01vw, 17px);
+  color: #edd8ad;
+  letter-spacing: 0.04em;
+}
+#play-tools {
+  display: flex;
+  gap: 10px;
+  position: absolute;
+  top: var(--top);
+  right: var(--rx);
+}
+#game:not(.cooperative) .team-only {
+  display: none;
+}
+#status {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  position: absolute;
+  left: var(--sx);
+  bottom: var(--bottom);
+}
+#vitals,
+#heal,
+#ammo {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  position: relative;
+}
+#vitals > div {
+  display: grid;
+  gap: 5px;
+  width: clamp(72px, 8vw, 140px);
+}
+#vitals .ic {
+  width: 21px;
+  height: 21px;
+}
+#life,
+#energy {
+  background: #c6b6a533;
+  box-shadow: 0 1px 2px #0008;
+  height: 3px;
+}
+#energy {
+  height: 2px;
+}
+#life i,
+#energy i {
+  display: block;
+  height: 100%;
+  background: #e1dec8;
+  transform-origin: left;
+  transition: transform 0.11s;
+}
+#energy i {
+  background: #84b5a4db;
+}
+#vitals b,
+#heal b,
+#ammo b,
+#challenge span {
+  font: 500 15px var(--mono);
+  color: #f6e9ce;
+}
+#heal {
+  min-height: 40px;
+}
+#heal.urgent,
+#heal.urgent b,
+.injured #vitals .ic,
+.injured #hp {
+  color: #ff967d;
+}
+.injured #life i {
+  background: #e85138;
+}
+#ammo {
+  position: absolute;
+  left: calc(100% + 1.64em);
+}
+#ammo b {
+  font-size: 19px;
+}
+.reload #ammo b {
+  color: #ff9875;
+}
+#impact {
+  opacity: 0;
+  background: radial-gradient(ellipse at 48% 52%, transparent 39%, #5c070b9c 88%, #bd1607);
+}
+.injured #impact {
+  opacity: 0.47;
+}
+#impact.bleed {
+  animation: bruise 0.94s ease-out;
+}
+@keyframes bruise {
+  0% {
+    opacity: 0.96;
+    transform: scale(0.91);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+#transition {
+  background: #020405;
+  opacity: 0;
+  z-index: 1;
+}
+#transition.cross {
+  animation: traverse 0.64s ease-out;
+}
+@keyframes traverse {
+  0%,
+  18% {
+    opacity: 0.98;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+#screen {
+  z-index: 2;
+}
+#closet {
+  opacity: 0;
+  transition: opacity 0.28s;
+  background:
+    linear-gradient(0deg, #090807 8%, #0d0b09ca, transparent 47% 55%, #0c0a09cf, #070605),
+    repeating-linear-gradient(90deg, #080706 0 22px, #100d0a 22px 26px, #080807cc 27px, transparent 28px 46px);
+}
+.hiding #closet {
+  opacity: 0.92;
+}
+#aim {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2px;
+  height: 2px;
+  display: grid;
+  place-content: center;
+  transform: translate(-50%, -50%);
+}
+#aim i {
+  width: 4px;
+  height: 4px;
+  display: block;
+  border-radius: 50%;
+  background: #fffad3cc;
+  box-shadow: 0 0 3px #000;
+}
+.armed #aim i {
+  outline: 1px solid #fff3d39c;
+  outline-offset: 5px;
+}
+.armed #aim.on-target i {
+  outline-color: #f05d47;
+  background: #f4342b;
+}
+#aim b {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(45deg);
+  width: 19px;
+  height: 19px;
+  border: 1.5px solid #ffcf99;
+  opacity: 0;
+}
+#aim.marked b {
+  animation: hitmarker 0.45s;
+}
+@keyframes hitmarker {
+  0% {
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  95% {
+    width: 42px;
+    height: 42px;
+    opacity: 0;
+  }
+}
+.hiding #aim,
+.down #aim,
+.down #goal {
+  display: none;
+}
+#dots {
+  position: absolute;
+  inset: 0;
+}
+#dots i {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ece8cf;
+  box-shadow:
+    0 0 8px #fff4bb,
+    0 0 3px 1px #0008;
+  transform: translate(-50%, -50%);
+  opacity: 0.8;
+}
+#dots .closed:not(.target) {
+  opacity: 0.46;
+}
+#dots .target {
+  background: #ffd899;
+  border-radius: 0;
+  transform: translate(-50%, -50%) rotate(45deg);
+  opacity: 1;
+}
+#dots .ready:before,
+#dots .target:before {
+  content: '';
+  display: block;
+  position: absolute;
+  inset: -5px;
+  border: 1px solid #fff6ddab;
+  border-radius: inherit;
+  box-shadow: 0 0 4px #0004;
+}
+#dots .target:before {
+  border-color: #ffd07c;
+  animation: shine 2.4s infinite ease-in-out;
+}
+#dots .ready:before {
+  inset: -7px;
+  border-color: #fff7cc;
+}
+@keyframes shine {
+  50% {
+    opacity: 0.44;
+  }
+}
+#direction {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  color: #f8d697;
+  font: 11px var(--mono);
+  text-shadow: 0 1px 4px black;
+}
+#direction i {
+  font: 26px/1 var(--sans);
+  margin-bottom: 4px;
+}
+#context {
+  position: absolute;
+  bottom: 22%;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+#interact {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8em;
+  min-height: 46px;
+  font: 600 clamp(15px, 1.2vw, 21px) var(--serif);
+  letter-spacing: 0.1em;
+  padding: 8px 2em;
+  background: linear-gradient(90deg, transparent, #090c0bcb 17% 83%, transparent);
+  text-shadow: 0 1px 4px black;
+}
+#interact kbd {
+  font-size: 14px;
+  padding: 2px 9px;
+}
+#subtitles,
+#tip,
+#threat,
+#fall {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  letter-spacing: 0.075em;
+  white-space: nowrap;
+}
+#tip {
+  bottom: var(--bottom);
+  font-size: 13px;
+  color: #e8e3d1ca;
+  padding: 6px 14px;
+}
+#subtitles {
+  bottom: 9.2%;
+  font-size: 15px;
+  line-height: 1.86;
+  letter-spacing: 0.12em;
+  background: #04050487;
+  padding: 0 0.94em;
+}
+#threat {
+  top: 12%;
+  font: 600 15px var(--serif);
+  color: #ffaf92;
+  letter-spacing: 0.2em;
+  text-shadow: 0 0 8px #290707;
+  background: linear-gradient(90deg, transparent, #400806b3, transparent);
+  padding: 0.46em 2em;
+}
+#fall {
+  top: 43%;
+  font: 600 20px var(--serif);
+  color: #fce0c6;
+}
+#teamList {
+  position: absolute;
+  top: calc(var(--top) + 68px);
+  left: var(--sx);
+  max-width: 34vw;
+  font-size: 12px;
+}
+#teamList li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #c8ddd6;
+}
+#teamList i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+#teamList b {
+  max-width: 10em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+#teamList span {
+  opacity: 0.83;
+}
+#teamList .hurt {
+  color: #ffc09e;
+}
+#challenge {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  position: absolute;
+  top: var(--top);
+  left: 50%;
+  transform: translateX(-50%);
+  min-height: 35px;
+}
+#challenge #timer {
+  font-size: 22px;
+  letter-spacing: 0.08em;
+  margin-left: 8px;
+}
+#challenge #timer.short {
+  color: #ff957e;
+}
+#action-pad,
+#walk {
+  display: none;
+}
+.touch #action-pad {
+  display: block;
+}
+.touch #hud kbd {
+  display: none;
+}
+.touch #walk {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  left: max(calc(env(safe-area-inset-left) + 12px), 6.9%);
+  bottom: max(calc(env(safe-area-inset-bottom) + 6px), 9.3%);
+  border: 1px solid #f1f1dc70;
+  background: #0f161445;
+  border-radius: 50%;
+  width: clamp(91px, min(14vw, 24dvh), 143px);
+  aspect-ratio: 1;
+  box-shadow: 0 0 0 6px #090c0c32;
+}
+#walk i {
+  display: block;
+  width: 44%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #f7e7c641;
+  border: 1px solid #f3e8d8a3;
+}
+.touch #play-tools .icon-btn {
+  width: 40px;
+  height: 40px;
+}
+.touch #status {
+  gap: 12px;
+  bottom: calc(var(--bottom) - 6px);
+}
+.touch #vitals > div {
+  width: 71px;
+}
+.touch #vitals {
+  font-size: 12px;
+}
+.touch #vitals .ic,
+.touch #heal .ic {
+  width: 17px;
+  height: 17px;
+}
+.touch #heal {
+  min-width: 45px;
+  justify-content: center;
+}
+.touch #ammo {
+  left: calc(100% + 10px);
+}
+.touch #ammo .ic {
+  width: 16px;
+}
+.touch .icon-btn {
+  background: #080d0f6e;
+}
+.touch #action-pad button {
+  position: absolute;
+  box-shadow: 0 2px 9px #0002;
+  width: clamp(48px, min(14dvh, 7vw), 70px);
+  height: auto;
+  aspect-ratio: 1;
+}
+.touch #action-pad .ic {
+  width: 49%;
+  height: 49%;
+}
+.touch .torch-btn {
+  right: max(5%, calc(env(safe-area-inset-right) + 9px));
+  bottom: calc(10% + clamp(62px, 16dvh, 96px));
+}
+.touch .torch-btn[aria-pressed='true'] {
+  color: #fff2c4;
+  border-color: #fff3d2b0;
+  background: #7d6e4970;
+}
+.touch .use-btn {
+  right: max(6%, calc(env(safe-area-inset-right) + 10px));
+  bottom: max(calc(env(safe-area-inset-bottom) + 7px), 9%);
+}
+.touch #action-pad .fire-btn {
+  right: calc(max(6%, env(safe-area-inset-right)) + clamp(63px, 17dvh, 99px));
+  bottom: max(calc(env(safe-area-inset-bottom) + 9px), 9%);
+  border-color: #d99a89a6;
+  background: #451a1470;
+}
+.touch .use-btn.available {
+  color: #ffeecb;
+  box-shadow: 0 0 0 4px #f8d8aa2b;
+  border-color: #ffedb8;
+  background: #8b3e19b3;
+}
+.touch .use-btn:not(.available) {
+  opacity: 0.57;
+}
+.touch #lightHand {
+  width: min(45dvh, 42vw);
+  bottom: -6%;
+}
+.touch #pistol {
+  width: min(44dvh, 34vw);
+  bottom: -11%;
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  #goal {
+    gap: 2px;
+  }
+  #goal > div {
+    gap: 8px;
+  }
+  #room {
+    font-size: 14px;
+  }
+  #purpose {
+    font-size: 12px;
+    max-width: 36vw;
+  }
+  #teamList {
+    font-size: 10px;
+    top: 61px;
+  }
+  #teamList li {
+    gap: 5px;
+  }
+  #vitals b,
+  #heal b,
+  #ammo b,
+  #challenge span {
+    font-size: 12px;
+  }
+  #challenge {
+    gap: 5px;
+  }
+  #challenge #timer {
+    font-size: 17px;
+  }
+  #teamList b {
+    max-width: 5em;
+  }
+  #tip {
+    font-size: 10px;
+    bottom: 2%;
+    padding: 4px;
+  }
+  #interact {
+    font-size: 14px;
+    min-height: 38px;
+    gap: 8px;
+  }
+  #context {
+    bottom: 23%;
+  }
+  #subtitles {
+    font-size: 12px;
+    bottom: 10%;
+  }
+  #threat {
+    font-size: 12px;
+    top: 16%;
+  }
+  #play-tools {
+    gap: 7px;
+  }
+  .touch #status {
+    left: var(--sx);
+    bottom: -1px;
+  }
+  .touch.armed #tip {
+    left: 58%;
+  }
+  .touch.armed #vitals > div {
+    width: clamp(32px, 8vw, 70px);
+  }
+  .touch.armed #status {
+    gap: 6px;
+  }
+  .touch.armed #ammo {
+    left: calc(100% + 5px);
+  }
+  .touch.armed #vitals,
+  .touch.armed #ammo {
+    gap: 5px;
+  }
+  .touch #walk {
+    left: max(7%, calc(env(safe-area-inset-left) + 7px));
+    bottom: max(11%, env(safe-area-inset-bottom));
+  }
+  #game.engaged #notice {
+    bottom: 17.5%;
+    font-size: 12px;
+    line-height: 1.35;
+    padding: 4px 17px;
+  }
+}
+@media (orientation: portrait) {
+  #room {
+    font-size: 15px;
+  }
+  #purpose {
+    font-size: 12px;
+    max-width: 55vw;
+  }
+  #challenge {
+    top: calc(var(--top) + 70px);
+    left: auto;
+    right: var(--rx);
+    transform: none;
+  }
+  #teamList {
+    font-size: 10px;
+    max-width: 54vw;
+  }
+  #teamList b {
+    max-width: 5em;
+  }
+  #threat {
+    font-size: 12px;
+    top: 25%;
+  }
+  #subtitles {
+    bottom: 25%;
+    font-size: 12px;
+  }
+  #context {
+    bottom: 33%;
+  }
+  #interact {
+    font-size: 14px;
+  }
+  #tip {
+    font-size: 11px;
+    bottom: calc(var(--bottom) + 154px);
+  }
+  .touch #status {
+    bottom: max(1.5%, env(safe-area-inset-bottom));
+  }
+  .touch #play-tools {
+    gap: 5px;
+  }
+  .touch #play-tools .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+  .touch #pistol {
+    width: 54vw;
+    bottom: -7%;
+  }
+  .touch #lightHand {
+    width: 54vw;
+    bottom: -4%;
+  }
+  .touch #vitals > div {
+    width: 50px;
+  }
+  .touch #walk {
+    bottom: 12%;
+  }
+  #fall {
+    font-size: 17px;
+  }
+}
+@media (max-width: 615px) and (orientation: landscape) {
+  .touch #tip {
+    font-size: 9px;
+    left: 60%;
+  }
+  .touch #vitals > div {
+    width: 38px;
+  }
+  .touch #status {
+    gap: 4px;
+  }
+  .touch.armed #tip {
+    left: 61%;
+  }
+  .touch.armed #ammo {
+    left: 100%;
+  }
+  .touch #goal {
+    max-width: 37vw;
+  }
+  .touch #goal #purpose {
+    font-size: 11px;
+  }
+}
+
+#signals {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#game:not(.cooperative) #signals {
+  display: none;
+}
+#signals .mate-id,
+#signals .callout {
+  position: absolute;
+  font: 500 12px/1.6 var(--sans);
+  letter-spacing: 0.065em;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  max-width: 23vw;
+  color: #bef5dd;
+  background: linear-gradient(90deg, transparent, #061918b8 15% 85%, transparent);
+  padding: 1px 0.91em;
+  text-shadow: 0 1px 3px #000;
+}
+#signals .mate-id {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#signals .callout {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #92f1d0;
+}
+#signals .callout i {
+  flex: none;
+  display: block;
+  width: 9px;
+  height: 11px;
+  clip-path: polygon(50% 0, 100% 98%, 50% 81%, 0 98%);
+  background: currentColor;
+}
+#signals .callout span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#signals .help {
+  color: #ffa68e;
+  background: linear-gradient(90deg, transparent, #41140fb8 15% 85%, transparent);
+}
+@media (max-height: 520px), (orientation: portrait) {
+  #signals .mate-id,
+  #signals .callout {
+    font-size: 10px;
+  }
+  #signals .callout {
+    max-width: 32vw;
+  }
+}
+@media (orientation: portrait) {
+  #signals .callout {
+    max-width: 38vw;
+  }
+}

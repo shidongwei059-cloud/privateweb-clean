@@ -1,0 +1,125 @@
+import { createGame, rules, VERSION } from './engine.js'
+import { floorRooms, layouts, free } from './world.js'
+import { names, unlocked } from './story.js'
+
+const type = 'floor-zero/solo-story'
+export const maxSaveSize = 320 * 1024
+const flags = new Set([
+  ...floorRooms,
+  'enterHome',
+  'fuse',
+  'gun',
+  'ambush',
+  'down',
+  'valveA',
+  'valveB',
+  ...['ring', 'television', 'surge', 'siren', 'visitor', 'curtain', ...floorRooms.map((k) => k + '-omen')].map(
+    (k) => 'e' + k,
+  ),
+])
+const active = (record) => Object.keys(record).filter((k) => record[k] === true)
+const snapshotKeys = [
+  'room',
+  'x',
+  'z',
+  'yaw',
+  'pitch',
+  'stamina',
+  'hp',
+  'ammo',
+  'meds',
+  'torch',
+  'picked',
+  'entered',
+]
+function valid(value) {
+  if (!value) throw new Error('Invalid Floor Zero story file')
+}
+function within(n, low, high) {
+  return Number.isFinite(n) && n >= low && n <= high
+}
+function counter(n, max = 4294967295) {
+  return Number.isInteger(n) && within(n, 0, max)
+}
+function list(values, allowed) {
+  valid(Array.isArray(values) && values.length <= allowed.size && values.every((k) => allowed.has(k)))
+  valid(new Set(values).size === values.length)
+  return [...values]
+}
+function switches(values, allowed) {
+  return Object.fromEntries(list(values, allowed).map((k) => [k, true]))
+}
+
+export function serializeCase(game) {
+  valid(game?.status === 'playing' && !game.team && game.mode === 'story')
+  const p = game.players[1]
+  return JSON.stringify({
+    type,
+    version: VERSION,
+    seed: game.seed,
+    random: game.rng,
+    difficulty: game.difficulty,
+    time: game.time,
+    hits: game.hits,
+    kills: game.kills,
+    progress: game.progress,
+    flags: active(game.flags),
+    seen: active(game.seen),
+    notes: game.notes,
+    videoFrame: game.videoFrame,
+    player: Object.fromEntries(snapshotKeys.map((k) => [k, p[k]])),
+    nextThreat: game.nextThreat,
+    nextEcho: game.nextEcho,
+  })
+}
+
+// Never hydrate an entire foreign game object. Rebuild the case from its seed,
+// then copy only known progress and position fields. No HTML, notes, names,
+// credentials, case text or networking state are taken from a file.
+export function deserializeCase(text) {
+  valid(typeof text === 'string' && text.length <= maxSaveSize)
+  const v = JSON.parse(text)
+  valid(v?.type === type && v.version === VERSION && counter(v.seed) && counter(v.random))
+  valid(typeof v.difficulty === 'string' && Object.hasOwn(rules, v.difficulty))
+  valid(within(v.time, 0, 1000000) && counter(v.progress) && counter(v.hits) && counter(v.kills))
+  const game = createGame({ seed: v.seed, difficulty: v.difficulty })
+  const p = game.players[1],
+    q = v.player
+  game.time = v.time
+  game.rng = v.random
+  game.kills = v.kills
+  game.hits = v.hits
+  game.progress = v.progress
+  game.notes = list(v.notes, new Set(Object.keys(names)))
+  game.flags = switches(v.flags, flags)
+  game.seen = switches(v.seen, new Set(Object.keys(layouts)))
+  const f = game.flags
+  valid(game.seen.hall && game.notes.includes('intro'))
+  valid(!f.fuse || f.home)
+  valid(!(f.gun || f.office) || f.fuse)
+  valid(!f.down || (f.ward && f.wedding))
+  valid(!(f.valveA || f.valveB) || f.down)
+  for (const r of floorRooms) {
+    if (f[r]) valid(game.notes.includes(r) && unlocked(game, r) && game.seen[r])
+  }
+  valid(typeof q?.room === 'string' && Object.hasOwn(layouts, q.room) && game.seen[q.room])
+  valid(q.room === 'hall' || (q.room === 'zero' ? f.down : unlocked(game, q.room)))
+  valid(Number.isFinite(q.x) && Number.isFinite(q.z) && free(q.room, q.x, q.z, 0.203))
+  valid(within(q.yaw, -Math.PI, Math.PI) && within(q.pitch, -1.42, 1.4) && within(q.stamina, 0, 100))
+  valid(counter(q.hp, 100) && q.hp > 0 && counter(q.ammo, 14) && counter(q.meds, 4))
+  valid(typeof q.torch === 'boolean' && within(q.entered, 0, game.time))
+  const possibilities = new Set(
+    Object.entries(game.loot).flatMap(([room, sites]) => Object.keys(sites).map((k) => room + k)),
+  )
+  for (const k of snapshotKeys) p[k] = k === 'picked' ? list(q.picked, possibilities) : q[k]
+  if (v.videoFrame !== undefined) {
+    valid(typeof v.videoFrame === 'string' && /^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(v.videoFrame))
+    game.videoFrame = v.videoFrame
+  }
+  valid(within(v.nextThreat, 0, 2000000) && within(v.nextEcho, 0, 2000000))
+  game.nextThreat = f.office ? Math.max(v.time + 9, Math.min(v.time + 100, v.nextThreat)) : 1e6
+  game.nextEcho = Math.min(v.time + 50, Math.max(v.time + 1, v.nextEcho))
+  p.invincible = game.time + 4.5
+  p.hp = Math.max(46, p.hp)
+  return game
+}
