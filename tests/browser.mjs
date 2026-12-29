@@ -10,6 +10,7 @@ import { checkpoint, saved } from '../src/game/save.js'
 import { answer, minSwitchMoves } from '../src/game/story.js'
 import { layouts } from '../src/game/world.js'
 import { testingPlayer } from './journey.js'
+import { witnessRoute } from './witness-route.js'
 
 const names = process.argv.slice(2)
 const test = (name) => !names.length || names.includes(name)
@@ -96,6 +97,269 @@ async function validFrame(page) {
     return gl && !gl.isContextLost() ? gl.getError() : -1
   })
   assert.equal(status, 0, 'the WebGL renderer must not leave failed draws in the queue')
+}
+
+async function firstLoadout(touch) {
+  const page = await openPage({ touch, offline: true })
+  const key = (k) => page.keyboard.press(k)
+  const hit = (k, v) =>
+    touch ? button(page, k, v).tap() : k === 'journal' ? key('j') : k === 'pause' ? key('p') : click(page, k, v)
+  const wait = (v) => page.locator('#bullets').filter({ hasText: v }).waitFor()
+  await hit('story')
+  await hit('start')
+  await waitPage(page, 'play')
+  await wait('03')
+  assert.ok(await page.locator('#pistol').isVisible())
+  assert.ok(await page.locator('#ammo').isVisible())
+  const attack = () => (touch ? page.locator('.fire-btn').tap() : key('Space'))
+  await attack()
+  await wait('02')
+  if (touch) await page.locator('#ammo').tap()
+  else await key('q')
+  await wait('撬棍')
+  assert.equal(await page.locator('#pistol').isVisible(), false)
+  await page.waitForTimeout(740)
+  await shot(page, touch ? 'gear-phone' : 'gear-desktop')
+  await page.evaluate(() => {
+    const energy = document.querySelector('#energy i')
+    window.spentStamina = false
+    new MutationObserver(() => {
+      if (energy.style.transform !== 'scaleX(1)') window.spentStamina = true
+    }).observe(energy, { attributes: true, attributeFilter: ['style'] })
+  })
+  await attack()
+  await page.waitForFunction(() => window.spentStamina)
+  await hit('journal')
+  await hit('journalTab', 'kit')
+  await page.locator('.loadout').filter({ hasText: '信号枪 · 2 发' }).waitFor()
+  await shot(page, touch ? 'kit-phone' : 'kit-desktop')
+  if (touch) {
+    await hit('recorder')
+    await page.locator('dialog[data-side=A][data-ready=true][data-play=true]').waitFor()
+    assert.equal(await page.locator('dialog [data-key=flip]').count(), 0)
+    assert.equal(await page.locator('dialog [data-track]').count(), 2)
+    await page.locator('dialog [data-key=next]').tap()
+    await page.locator('dialog [data-track="1"][aria-pressed=true]').waitFor()
+    await page.locator('dialog [data-key=play]').tap()
+    await page.locator('dialog[data-play=false]').waitFor()
+    await shot(page, 'recorder-phone')
+    await page.locator('dialog [data-key=close]').tap()
+  }
+  await hit('equip', 'gun')
+  await waitPage(page, 'play')
+  await wait('02')
+  if (!touch) {
+    await page.waitForTimeout(380)
+    await key('2')
+    await wait('撬棍')
+    await page.waitForTimeout(380)
+    await key('1')
+    await wait('02')
+  }
+  await hit('journal')
+  await hit('journalTab', 'trails')
+  await shot(page, touch ? 'trails-phone' : 'trails-desktop')
+  await hit('track', 'witness')
+  await waitPage(page, 'play')
+  await hit('pause')
+  await hit('leave')
+  await waitPage(page, 'menu')
+  const save = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)), store + 'journey')
+  const p = save.players[1]
+  assert.equal(p.weapon, 'gun')
+  assert.equal(p.track, 'witness')
+  assert.equal(p.ammo, 2)
+  await validFrame(page)
+  await page.close()
+  console.log('PASS opening loadout and casebook', touch ? 'touch' : 'keys')
+}
+
+async function scenes() {
+  const page = await openPage({ touch: true, trial: true, offline: true })
+  const tap = (key, value) => button(page, key, value).tap()
+  const role = (key, value) =>
+    page
+      .locator('[data-role="' + key + '"]' + (value != null ? '[data-value="' + value + '"]' : ''))
+      .first()
+      .tap()
+  await tap('moreScenes')
+  await shot(page, 'trial-scenes')
+  assert.equal(await page.locator('button[data-cmd=encounter]').count(), 5)
+  await tap('encounter', 'banquet')
+  await tap('enter')
+  await waitPage(page, 'play')
+  await page.locator('#interact:visible').filter({ hasText: '左杯' }).tap()
+  await page.locator('#interact:visible').filter({ hasText: '右杯' }).tap()
+  await page.locator('#purpose').filter({ hasText: '椅子' }).waitFor()
+  await shot(page, 'banquet-phone')
+  await validFrame(page)
+  await tap('pause')
+  await tap('return')
+  await waitPage(page, 'menu')
+  console.log('PASS playable chapter banquet')
+  for (const [name, title] of [
+    ['chest', '铁盒里的便笺'],
+    ['phone', '零线回拨'],
+    ['refuge', ''],
+    ['reply', '门外的应答'],
+  ]) {
+    await tap('encounter', name)
+    await waitPage(page, 'encounter')
+    await tap('enter')
+    await waitPage(page, 'play')
+    if (name === 'refuge') {
+      await page.locator('#game.child').waitFor({ state: 'attached' })
+      assert.equal(await page.locator('#ammo').isVisible(), false)
+      await shot(page, 'trial-child')
+      await tap('journal')
+      await tap('journalTab', 'kit')
+      await page.getByText('我才八岁', { exact: false }).waitFor()
+      await tap('resume')
+    } else {
+      await page.locator('#interact:visible').tap()
+      if (name === 'phone') {
+        await waitPage(page, 'callback')
+        await shot(page, 'dial-phone')
+        for (const code of ['0000', answer({ seed: 1 }, 'callback')]) {
+          for (const digit of code) await role('digit', digit)
+          await role('check')
+          if (code === '0000') await page.locator('[data-feedback="wrong"]').waitFor()
+        }
+      }
+      if (name === 'reply') {
+        await waitPage(page, 'reply')
+        await shot(page, 'reply-phone')
+        await role('demo')
+        for (const pattern of ['1111', '1101']) {
+          for (const beat of pattern) await role(beat === '1' ? 'knock' : 'rest')
+          if (pattern === '1111') await page.locator('[data-feedback="wrong"]').waitFor()
+        }
+      }
+      await waitPage(page, 'read')
+      await page.locator('.written h2').filter({ hasText: title }).waitFor()
+      await shot(page, 'trial-' + name)
+      await page.locator('.evidence footer [data-cmd=back]').tap()
+    }
+    await waitPage(page, 'play')
+    await validFrame(page)
+    await tap('pause')
+    await tap('return')
+    await waitPage(page, 'menu')
+    console.log('PASS playable chapter', name)
+  }
+  await tap('moreScenes')
+  await button(page, 'encounter', 'photo').waitFor()
+  const read = (k) => page.evaluate((key) => localStorage.getItem(key), k)
+  assert.equal(await read(store + 'journey'), 'untouched')
+  assert.equal(await read(store + 'preferences'), 'untouched')
+  assert.equal(await read('floor-zero/encounters/journey'), null)
+  assert.equal(await read('floor-zero/encounters/records'), null)
+  await page.close()
+}
+
+async function testimony() {
+  const page = await openPage({ touch: true, offline: true })
+  const tap = (key, value) => button(page, key, value).tap()
+  const states = {}
+  witnessRoute(1, (key, s) => {
+    if (!['window', 'broadcast'].includes(key)) return
+    checkpoint(s)
+    states[key] = saved()
+  })
+  await tap('story')
+  await tap('start')
+  await waitPage(page, 'play')
+  await tap('pause')
+  await tap('leave')
+  for (const k of ['window', 'broadcast']) {
+    await waitPage(page, 'menu')
+    await page.evaluate(({ k, s }) => localStorage.setItem(k, JSON.stringify(s)), {
+      k: store + 'journey',
+      s: states[k],
+    })
+    await tap('continue')
+    await waitPage(page, 'play')
+    await page.locator('#interact:visible').tap()
+    if (k === 'window') {
+      await waitPage(page, 'read')
+      await page.locator('.written h2').filter({ hasText: '小窗外面' }).waitFor()
+      await page.locator('.evidence footer [data-cmd=back]').tap()
+      await page.locator('#game:not(.child).armed').waitFor({ state: 'attached' })
+      await validFrame(page)
+      await tap('pause')
+      await tap('leave')
+    }
+  }
+  await waitPage(page, 'choice')
+  await shot(page, 'broadcast-phone')
+  for (const ending of ['witness', 'dawn', 'loop']) {
+    await tap('ending', ending)
+    await waitPage(page, 'ending')
+    if (ending === 'witness') {
+      await page.locator('.last-evidence').waitFor()
+      await page.waitForTimeout(11400)
+      await shot(page, 'testimony-phone')
+      await tap('recorder')
+      await page.locator('dialog[data-side=B][data-ready=true][data-play=true]').waitFor()
+      assert.equal(await page.locator('dialog [data-track]').count(), 4)
+      await shot(page, 'tape-b')
+      await page.locator('[data-key=flip]').tap()
+      await page.locator('dialog[data-side=A][data-ready=true]').waitFor()
+      await page.keyboard.press('Escape')
+      await page.locator('dialog.recorder').waitFor({ state: 'detached' })
+      await waitPage(page, 'ending')
+      await tap('dispatch')
+      const form = page.locator('dialog.dispatch')
+      const choose = (key) =>
+        form
+          .locator('[data-tool="' + key + '"]')
+          .last()
+          .tap()
+      await form.locator('canvas').waitFor()
+      assert.equal(await form.locator('[data-tool=sign]').count(), 0)
+      await choose('auto')
+      await form.locator('[data-tool=sign]').waitFor()
+      await shot(page, 'dispatch-phone')
+      await choose('sign')
+      await form.getByText('门开了').waitFor()
+      await page.waitForTimeout(910)
+      await shot(page, 'letter-phone')
+      await choose('close')
+      await form.waitFor({ state: 'detached' })
+    }
+    if (ending !== 'loop') {
+      await tap('revisit')
+      await waitPage(page, 'choice')
+      if (ending === 'witness') {
+        await tap('back')
+        await waitPage(page, 'play')
+        await page.locator('#interact:visible').tap()
+        await waitPage(page, 'choice')
+      }
+    }
+  }
+  await tap('return')
+  await waitPage(page, 'menu')
+  const read = (k) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), store + k)
+  const log = await read('records')
+  assert.deepEqual(log.endings, ['witness', 'dawn', 'loop'])
+  assert.equal(log.dispatch, true)
+  await tap('records')
+  await tap('memory', 'witness')
+  await tap('dispatch')
+  await page.locator('dialog.dispatch[data-phase=filed]').waitFor()
+  await page.locator('[data-tool=again]').tap()
+  await page.locator('dialog.dispatch[data-phase=trace]').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('dialog.dispatch').waitFor({ state: 'detached' })
+  await tap('back')
+  await tap('back')
+  await waitPage(page, 'menu')
+  assert.equal(log.victories, 1)
+  assert.equal(await read('journey'), null)
+  await validFrame(page)
+  await page.close()
+  console.log('PASS returning to the console, three endings / one campaign')
 }
 
 async function encounters() {
@@ -214,8 +478,10 @@ async function throughEntry(touch) {
   } else {
     await Promise.all([page.keyboard.down('w'), page.waitForTimeout(1010).then(() => page.keyboard.up('w'))])
   }
+  // The press duration above is fixed. Wait for the correct rendered
+  // prompt before capturing it, even on a queued software GPU.
+  await page.locator('#interact:visible').filter({ hasText: '404' }).waitFor({ timeout: 12000 })
   await shot(page, prefix + 'door')
-  await page.locator('#interact:visible').filter({ hasText: '404' }).waitFor({ timeout: 3500 })
   if (touch) await page.locator('.use-btn').tap()
   else await key('e')
   await page.getByText('404 · 林家旧居', { exact: true }).waitFor()
@@ -678,6 +944,12 @@ async function coop() {
   )
 }
 try {
+  if (test('gear')) {
+    await firstLoadout(false)
+    await firstLoadout(true)
+  }
+  if (test('scenes')) await scenes()
+  if (test('testimony')) await testimony()
   if (test('desktop')) await throughEntry(false)
   if (test('touch')) await throughEntry(true)
   if (test('thumb')) await thumbControl()

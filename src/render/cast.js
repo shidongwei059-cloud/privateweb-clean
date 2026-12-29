@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { createActor } from '../actors.js'
+import { createAllyGear } from './ally-gear.js'
 import { clamp, dist, bearing, wrap, clear } from '../game/world.js'
 import { strikePose } from './frights.js'
 
@@ -214,6 +215,7 @@ export function cast(frights) {
             : 0,
         veil: ghost ? Math.max(smoothstep(a.light, 0.09, 0.97) * 0.64, 1 - smoothstep(d, 1.46, 3.6)) : 0,
       })
+      if (ally) (actor.gear ??= createAllyGear(actor)).update(a, s, settings)
       if (!ally && !a.dead && d > 0) {
         // Don't let a player walk the near plane through a jaw during a
         // windup. Backing away from a strike still evades it.
@@ -226,7 +228,8 @@ export function cast(frights) {
         }
       }
     }
-    for (const a of Object.values(s.players)) if (a.id !== me.id) show(a, true)
+    // Each investigator sees the rescue through the same child's eyes.
+    if (me.room !== 'refuge') for (const a of Object.values(s.players)) if (a.id !== me.id) show(a, true)
     if (reserve) standby()
     for (const e of s.enemies) show(e, false)
     for (const [key, obj] of actors)

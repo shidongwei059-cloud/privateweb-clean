@@ -4,7 +4,16 @@ import { BufferAttribute, Vector3 } from 'three'
 // limits, random ordering, or floating-point sort keys when assigning charts.
 const size = 2048
 const pad = 2
-const densities = { home: 68, office: 68, laundry: 64, archive: 52, zero: 38, ward: 64, wedding: 54 }
+const densities = {
+  home: 68,
+  office: 68,
+  laundry: 64,
+  archive: 52,
+  zero: 38,
+  ward: 64,
+  wedding: 54,
+  refuge: 62,
+}
 
 function faces(g, charts, bounds) {
   const { position, normal, info } = g.attributes

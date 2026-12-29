@@ -11,6 +11,13 @@ import { upcoming, suggestedRoom } from './upcoming.js'
 import { mist } from './atmosphere.js'
 import { collectibles } from './objects.js'
 import { combatEffects } from './effects.js'
+import { prybar } from './prybar.js'
+import { banquet } from './banquet.js'
+import { createHatch } from './hatch.js'
+import { childHeight } from '../game/memory.js'
+import { floodWater, clipBelowWater } from './flood.js'
+import { createRescuer } from './rescuer.js'
+import { keepsakes } from './keepsakes.js'
 import { cameraTape } from './monitor.js'
 import { wetSteps } from './haunting.js'
 import { procession } from './procession.js'
@@ -59,6 +66,7 @@ export async function stage(canvas, settings, audio) {
     powerPreference: 'high-performance',
   })
   const camera = new T.PerspectiveCamera(64, 1, 0.038, 104)
+  const weapon = prybar()
   const mirrorCam = new T.PerspectiveCamera()
   const mirror = mirrorUpdates(touch)
   const reflection = new T.WebGLRenderTarget(480, 270)
@@ -162,10 +170,22 @@ export async function stage(canvas, settings, audio) {
     if (next === 'hall') ref = hallway
     else {
       if (instance?.id !== next) {
+        instance?.hatch?.dispose()
+        instance?.banquet?.dispose()
+        instance?.water?.dispose()
+        instance?.rescuer?.dispose()
+        instance?.keepsakes?.dispose()
         instance?.mist.dispose()
         instance?.dispose()
         const room = interior(next, rooms[next], u, models.take(next), roomPrograms)
         instance = { ...room, id: next, mist: mist(room, next, u) }
+        if (next === 'zero') instance.hatch = createHatch(room.scene)
+        if (next === 'wedding') instance.banquet = banquet(room.scene, u)
+        if (next === 'refuge') {
+          instance.water = floodWater(room.scene, u, room.layout)
+          instance.rescuer = createRescuer(room.scene, u)
+          instance.keepsakes = keepsakes(room.scene, u)
+        }
       }
       ref = instance
     }
@@ -245,10 +265,11 @@ export async function stage(canvas, settings, audio) {
       .applyQuaternion(camera.quaternion)
     u.torchDir.value.lerp(lookDir, changed ? 1 : smooth(dt * 20)).normalize()
     u.lightOn.value = menu ? 0.83 : me.torch && !me.hidden && !me.down ? 1 : 0
+    if (roomName === 'refuge') u.lightOn.value = 0
     u.teamCount.value = 0
     let muzzle = 0
     for (const a of Object.values(s?.players || {})) {
-      if (a.room !== roomName || a.offline || a.hidden) continue
+      if (a.room !== roomName || a.offline || a.hidden || roomName === 'refuge') continue
       if (a.lastFire >= 0) muzzle = Math.max(muzzle, Math.exp(-Math.max(0, t - a.lastFire) * 12))
       if (a.id !== me.id && a.torch && !a.down) teamTorch(a, u)
     }
@@ -259,9 +280,14 @@ export async function stage(canvas, settings, audio) {
   function drawMirror() {
     const pos = camera.position
     mirrorCam.projectionMatrix.copy(camera.projectionMatrix)
-    mirrorCam.position.set(pos.x, -pos.y, pos.z)
+    const level = ref.water?.mesh.position.y ?? 0
+    mirrorCam.position.set(pos.x, 2 * level - pos.y, pos.z)
     mirrorCam.rotation.set(-camera.rotation.x, camera.rotation.y, -camera.rotation.z, 'YXZ')
     mirrorCam.updateMatrixWorld()
+    if (ref.water) {
+      ref.water.mesh.visible = false
+      clipBelowWater(mirrorCam, level)
+    }
     u.mirrorVP.value.multiplyMatrices(mirrorCam.projectionMatrix, mirrorCam.matrixWorldInverse)
     ref.floor.visible = false
     storm.lines.visible = false
@@ -271,6 +297,7 @@ export async function stage(canvas, settings, audio) {
     renderer.setRenderTarget(null)
     storm.lines.visible = true
     ref.floor.visible = true
+    if (ref.water) ref.water.mesh.visible = true
     u.mirror.value = reflection.texture
   }
   function frame(state, p, dt, options, playing, menu, frozen = false) {
@@ -289,6 +316,8 @@ export async function stage(canvas, settings, audio) {
       const id = suggestedRoom(state, p, options)
       models.plan(id === instance?.id ? '' : id)
     }
+    if (next === 'zero' && state.flags.callback && !state.flags.remembered) models.plan('refuge')
+    if (next === 'refuge') models.plan('zero')
     if (frozen && !changed && activeWidth === innerWidth && activeHeight === innerHeight) return false
     // Cap render rate in menus and while the game is paused. The simulation
     // and input clocks are independent of this presentation policy.
@@ -296,13 +325,23 @@ export async function stage(canvas, settings, audio) {
     const busy =
       playing &&
       (fright.active ||
+        (next === 'wedding' && state.time - (state.feastAt ?? -10) < 6) ||
+        (next === 'refuge' && (p.climbing !== undefined || state.time - (state.petalAt ?? -10) < 4)) ||
         state.enemies.some((m) => m.room === next) ||
         (next === 'hall' && state.echo?.key === 'visitor' && state.time - state.echo.start < 1.46) ||
         (next === 'hall' &&
           state.flags.eprocession &&
           state.events.some((e) => e.key === 'procession' && state.time - e.at < 6.55)) ||
         state.time - p.lastFire < 1.32 ||
-        (state.team && Object.values(state.players).some((a) => a.room === next && a.speed > 0.01)))
+        state.time - Math.max(p.lastSwing ?? -10, p.lastSwap ?? -10, p.lastPry ?? -10) < 1.06 ||
+        (state.team &&
+          Object.values(state.players).some(
+            (a) =>
+              a.room === next &&
+              (a.speed > 0.01 ||
+                state.time - Math.max(a.lastSwing ?? -10, a.lastPry ?? -10, a.lastSwap ?? -10, a.lastFire) <
+                  1.1),
+          )))
     const resting =
       playing &&
       software &&
@@ -355,7 +394,7 @@ export async function stage(canvas, settings, audio) {
     gait = mix(gait, Math.min(1.25, moving * 0.53), smooth(dt * 12))
     const sway = motion ? Math.sin(stepPhase) * gait : 0
     const bob = motion ? Math.sin(stepPhase * 2) * gait : 0
-    const low = p?.down ? 0.7 : p?.hidden ? 1.28 : 1.575
+    const low = next === 'refuge' ? childHeight : p?.down ? 0.7 : p?.hidden ? 1.28 : 1.575
     const shake = motion && p ? clamp(1 - (state.time - p.lastHit) * 2.1, 0, 1) : 0
     const drift = motion ? 1 : 0
     if (menu) {
@@ -379,6 +418,30 @@ export async function stage(canvas, settings, audio) {
         0.004 * sway + 0.027 * shake * Math.cos(time * 15),
         'YXZ',
       )
+      if (next === 'refuge' && p.climbing !== undefined) {
+        const t = state.time - p.climbing
+        const rise = T.MathUtils.smoothstep(t, 0.24, 1.48)
+        const reach = T.MathUtils.smoothstep(t, 1.16, 3.16)
+        const face = T.MathUtils.smoothstep(t, 0, 1.1)
+        // Two steps onto the wooden crate, then the short reach across the sill.
+        // Reduced motion keeps the child's eye still and cuts to the hand.
+        if (motion) {
+          camera.position.set(
+            mix(p.x, 0.5, face),
+            childHeight + 0.38 * rise - 0.08 * Math.sin(rise * Math.PI),
+            mix(p.z, -4.34, face) - 0.78 * reach,
+          )
+          camera.rotation.set(
+            mix(p.pitch, 0.09, face) - 0.17 * reach,
+            p.yaw * (1 - face),
+            -0.026 * Math.sin(Math.PI * rise),
+            'YXZ',
+          )
+        } else if (t > 1.27) {
+          camera.position.set(0.5, 1.5, -4.84)
+          camera.rotation.set(0, 0, 0, 'YXZ')
+        }
+      }
     }
     const f = mix(fovGain, playing && motion && moving > 2.6 ? 4 : 0, smooth(dt * 7))
     if (Math.abs(f - fovGain) > 0.016) {
@@ -410,9 +473,25 @@ export async function stage(canvas, settings, audio) {
       fx.frame(ref.scene, state, p, u, lo, dt, settings)
       drops(ref.scene, options, time)
       if (roomName === 'home') monitor.update(ref.scene, state, p, lo)
+      if (roomName === 'wedding') instance.banquet(state, p, settings, lo)
+      if (roomName === 'zero') instance.hatch(state, p, settings)
+      if (roomName === 'refuge') {
+        instance.water.update(state, p, settings, lo)
+        instance.rescuer(state, p, settings, camera, dt)
+        instance.keepsakes(state, settings)
+      }
     }
     if (ref.floor && !lo && mirror.needed(time, camera, u, idle > 0.45 && !busy)) drawMirror()
     renderer.render(ref.scene, camera)
+    if (!menu && next !== 'refuge')
+      weapon.draw(renderer, state, p, settings, {
+        sway,
+        bob,
+        dt,
+        lo,
+        flash: u.flash.value,
+        haunt: haunt?.presence ?? 0,
+      })
     if (software) {
       waiting = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
       gl.flush()

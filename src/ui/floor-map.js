@@ -1,4 +1,5 @@
 import { asPoint, chapters, entrance, layouts, locationName, titles } from '../game/world.js'
+import { served } from '../game/banquet.js'
 import { chapter, objective, unlocked } from '../game/story.js'
 import { signalRoute } from '../game/signals.js'
 import { mapRoute } from '../game/map-route.js'
@@ -120,12 +121,13 @@ function hallPlan(s, p, project, rooms) {
 
 const landmarks = {
   home: { clue: '茶几', puzzle: '挂钟', cache: '铁盒' },
-  office: { clue: '值班桌', puzzle: '配电箱', cache: '器材箱' },
+  office: { clue: '值班桌', puzzle: '配电箱', cache: '器材箱', omen: '分机' },
   ward: { clue: '登记册', puzzle: '药柜' },
   wedding: { clue: '喜帖', puzzle: '香案' },
   archive: { clue: '卷宗', puzzle: '收音机' },
   laundry: { clue: '记录单', puzzle: '烘干机' },
-  zero: { valveA: '红阀', valveB: '蓝阀', puzzle: '广播台' },
+  zero: { valveA: '红阀', valveB: '蓝阀', puzzle: '广播台', panel: '检修板' },
+  refuge: { bottle: '汽水', flower: '矮架', petal: '顾平', window: '送药窗' },
 }
 
 function roomPlan(s, p, project, goal, guide) {
@@ -139,13 +141,24 @@ function roomPlan(s, p, project, goal, guide) {
   let ink = rect(l, t, r - l, u - t, 'walkway') + furniture(room, project)
   ink += place(
     [214, u],
-    door + label(0, 21, room === 'zero' ? '电梯' : '回外廊'),
+    door + label(0, 21, room === 'zero' ? '电梯' : room === 'refuge' ? '回零层' : '回外廊'),
     goal === 'exit' ? 'marked' : '',
   )
+  const features =
+    room === 'wedding' && s.flags.wedding
+      ? {
+          ...(served(s) ? { supper: '喜面' } : { clue: '喜帖' }),
+          ...(goal === 'blueCup'
+            ? { blueCup: '左杯' }
+            : goal === 'redCup'
+              ? { redCup: '右杯' }
+              : { puzzle: '香案' }),
+        }
+      : landmarks[room]
   const points = [
-    ['hide', '藏身处'],
+    ...(spots.hide ? [['hide', '藏身处']] : []),
     ...supplies(s, p, guide),
-    ...Object.entries(s.mode === 'story' ? landmarks[room] : {}),
+    ...Object.entries(s.mode === 'story' ? features : {}),
   ].map(([key, name]) => {
     const [x, y] = project(asPoint(spots[key]))
     const css =
@@ -255,7 +268,20 @@ function drawMap(s, p, guide, signal) {
   const step = objective(s, p)
   const goal = guide && step.spot
   const project = projection(p.room)
-  const rooms = directory(s, p, goal)
+  const rooms =
+    p.room === 'refuge'
+      ? [
+          ['bottle', '橘子汽水'],
+          ['flower', '寻找红花'],
+          ['petal', '顾平床头'],
+          ['remembered', '送药窗'],
+        ].map(([id, name], i) => ({
+          number: '0' + (i + 1),
+          name,
+          status: s.flags[id] ? '记起了' : goal === (id === 'remembered' ? 'window' : id) ? '眼前' : '…',
+          css: s.flags[id] ? 'cleared' : goal === (id === 'remembered' ? 'window' : id) ? 'marked' : '',
+        }))
+      : directory(s, p, goal)
   const legend = signal
     ? `<span class="${signal.help ? 'rescue' : 'rally'}">◎ ${esc(signal.caption)}</span>`
     : '<span class="plan-key">自己</span>'
@@ -286,6 +312,7 @@ function revision(s, p, guide, signal) {
     p.z,
     p.yaw,
     p.hidden,
+    p.track,
     signal,
     Object.values(s.players).map((a) => [a.id, a.name, a.room, a.down, a.offline]),
   ])

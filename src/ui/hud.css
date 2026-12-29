@@ -648,8 +648,9 @@
   bottom: -6%;
 }
 .touch #pistol {
-  width: min(44dvh, 34vw);
-  bottom: -11%;
+  width: min(52dvh, 32vw);
+  left: 0;
+  bottom: -10%;
 }
 @media (max-height: 550px) and (orientation: landscape) {
   #goal {
@@ -957,5 +958,194 @@
   .touch.swap-stick #tip,
   .touch.swap-stick.armed #tip {
     left: 39%;
+  }
+}
+
+/* The weapon readout doubles as a reachable touch target on either side. */
+#game.bar #pistol {
+  display: none;
+}
+@media (orientation: landscape) {
+  #game.touch #pistol {
+    left: 0;
+    width: min(56dvh, 32vw);
+    bottom: -11.5%;
+  }
+}
+#ammo {
+  color: #ede2c4;
+  min-height: 44px;
+  justify-content: center;
+  padding: 0 6px;
+  white-space: nowrap;
+  background: linear-gradient(0deg, transparent, #09080672 32% 65%, transparent);
+  text-shadow: 0 1px 4px #000;
+}
+#ammo::after {
+  content: '';
+  position: absolute;
+  bottom: 4px;
+  left: 8px;
+  right: 8px;
+  height: 1px;
+  background: #fbe4a655;
+}
+#held {
+  display: flex;
+}
+#game #held .ic {
+  width: 24px;
+  height: 24px;
+}
+#game.bar #bullets {
+  font: 600 14px var(--sans);
+  letter-spacing: 0.1em;
+}
+#game.bar #held {
+  color: #ef9c77;
+}
+#game.dry #bullets {
+  color: #f89e86;
+}
+#ammo:hover,
+#ammo:focus-visible {
+  color: #ffd393;
+}
+#game.pry :is(.fire-btn, .use-btn, #ammo),
+#game.dry .fire-btn,
+#game.reload .fire-btn {
+  opacity: 0.48;
+}
+#game.bar .fire-btn {
+  border-color: #ffd6b997;
+  background: #542d18b3;
+}
+#game.bar #aim i {
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+#prying {
+  background: linear-gradient(90deg, transparent, #070807d9 15% 85%, transparent);
+  padding: 10px 28px;
+  letter-spacing: 0.14em;
+  font: 600 15px var(--serif);
+}
+#prying i {
+  display: block;
+  margin-top: 7px;
+  background: #ecc997;
+  height: 2px;
+  transform-origin: left;
+}
+.touch #ammo > .ic {
+  width: 13px;
+  height: 13px;
+  opacity: 0.85;
+}
+.touch #ammo {
+  gap: 4px;
+}
+.touch #ammo kbd {
+  display: none;
+}
+#game.touch #held .ic {
+  width: 20px;
+  height: 20px;
+}
+#game.touch.bar #bullets {
+  font-size: 12px;
+  letter-spacing: 0;
+}
+@media (max-width: 1150px) and (min-height: 551px) {
+  #game:not(.touch) #tip {
+    left: 65%;
+    font-size: 12px;
+  }
+}
+@media (max-width: 790px) {
+  #game:not(.touch) #tip {
+    left: 69%;
+    font-size: 10px;
+    white-space: normal;
+    width: 39%;
+  }
+  #game.touch #subtitles {
+    white-space: normal;
+    max-width: 47vw;
+    width: max-content;
+    line-height: 1.44;
+    padding: 2px 6px;
+    letter-spacing: 0.06em;
+  }
+}
+@media (max-width: 650px) and (orientation: landscape) {
+  #game.touch #ammo {
+    padding: 0 3px;
+    gap: 3px;
+  }
+  #game.touch #ammo #held .ic {
+    width: 17px;
+    height: 17px;
+  }
+  #game.touch #interact {
+    max-width: 45vw;
+    padding: 4px 10px;
+    letter-spacing: 0;
+    font-size: 12px;
+  }
+}
+
+/* The child has no access to the adult's pack. Only the hand and the
+   movement stick remain in the interactive part of the recollection. */
+#game.child :is(#hands, #status, .torch-btn, .fire-btn),
+#game.climbing :is(#walk, #action-pad, #context, #direction, #aim, #dots, #goal, #teamList) {
+  display: none;
+}
+#game.child #vignette {
+  box-shadow: inset 0 0 19vh 4dvh #0414149c;
+}
+#remember-year {
+  position: absolute;
+  right: var(--rx);
+  top: 21%;
+  padding: 9px 12px 10px;
+  border-right: 2px solid #d5a672;
+  color: #fbe3c2;
+  font: 600 clamp(15px, 1.5vw, 26px)/1.7 var(--serif);
+  letter-spacing: 0.14em;
+  text-align: right;
+  background: linear-gradient(90deg, transparent, #0d1414ab);
+  animation: arrive 1.2s ease-out both;
+}
+#remember-year small {
+  display: block;
+  font: 500 0.73em/1.8 var(--sans);
+  letter-spacing: 0.08em;
+}
+#crossing {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: #040607;
+  opacity: 0;
+}
+#game.child #subtitles {
+  max-width: min(56vw, 28em);
+  width: max-content;
+  white-space: normal;
+}
+#game.climbing #subtitles {
+  z-index: 1;
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  #remember-year {
+    top: 17%;
+    font-size: 13px;
+  }
+  #game.child #subtitles {
+    max-width: 53vw;
+    line-height: 1.45;
   }
 }

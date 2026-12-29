@@ -11,7 +11,11 @@ import {
   modes,
   difficulties,
   hasTrue,
+  witnessed,
+  tapeClips,
 } from '../game/story.js'
+import { threadsView, equipmentView, missingLead, broadcast, lastTape } from './investigation.js'
+import { startingRounds } from '../game/equipment.js'
 import { rules } from '../game/engine.js'
 import { saved, recollections } from '../game/save.js'
 import { floorMap } from './floor-map.js'
@@ -81,7 +85,7 @@ function difficulty(opts) {
     '</p></div>'
   )
 }
-export function menu(opts, recent = '', encounters = null) {
+export function menu(opts, recent = '', encounters = null, scenes = false) {
   const file = !encounters && saved()
   const lines = encounters
     ? Object.entries(encounters).map(([key, item]) => [
@@ -98,11 +102,15 @@ export function menu(opts, recent = '', encounters = null) {
   return (
     '<div class="title-stage">' +
     tools(opts) +
-    '<div class="front">' +
+    '<div class="front' +
+    (scenes ? ' more-stories' : '') +
+    '">' +
     '<header class="mast"><h1><img src="' +
     title +
     '" alt="第零层"/></h1><div class="subname"><i></i>' +
-    (encounters ? '雨夜试胆' + seal('片段') : '雨夜筒子楼' + seal('肆零肆')) +
+    (encounters
+      ? (scenes ? '旧事回声' : '雨夜试胆') + seal(scenes ? '剧情' : '片段')
+      : '雨夜筒子楼' + seal('肆零肆')) +
     '<i></i></div></header>' +
     '<nav class="main-actions" aria-label="主菜单">' +
     lines
@@ -123,7 +131,12 @@ export function menu(opts, recent = '', encounters = null) {
     icon('help') +
     '操作说明</button><i></i>' +
     (encounters
-      ? '<button data-cmd="credits">' + icon('book') + '制作与许可'
+      ? '<button data-cmd="moreScenes">' +
+        icon('swap') +
+        (scenes ? '返回试胆' : '新剧情试玩') +
+        '</button><i></i><button data-cmd="credits">' +
+        icon('book') +
+        '制作与许可'
       : '<button data-cmd="records">' + icon('book') + '调查档案') +
     '</button></footer>' +
     '<div class="listen">' +
@@ -134,7 +147,7 @@ export function menu(opts, recent = '', encounters = null) {
 }
 export function encounter(opts, item) {
   return frame(
-    heading('试胆 · ' + item.location, item.title),
+    heading((item.story ? '剧情试玩 · ' : '试胆 · ') + item.location, item.title),
     '<div class="prose"><p>' +
       item.lead +
       '</p><p>' +
@@ -154,14 +167,28 @@ export function intro(opts, mode) {
     best = book.times[mode + '-' + opts.difficulty]
   let text = story
     ? '<p>明早六点，南纺宿舍四号楼就要拆了。</p><p>姐姐林晚在自己的婚宴上失踪。二十年后，我接到她的电话，来电号码是早已停机的 404。</p><blockquote>“阿澈。是我。来四楼。照片还在老地方。”</blockquote>'
-    : '<p>零层的磁带散落在四楼。所有房门已解锁，带上信号枪，收齐五盘磁带，赶到 401 室旁的电梯撤离。</p><div class="stats">' +
+    : '<p>五个人留下的磁带散落在四楼。所有房门已解锁。收齐五盘磁带，赶到 401 室旁的电梯撤离。</p><div class="stats">' +
       subText('倒计时', formatTime(rules[opts.difficulty].seconds)) +
       subText('最佳用时', best ? formatTime(best) : '—') +
       subText('目标', '5 盘磁带') +
       '</div>'
   return frame(
     heading(story ? '二〇一七年 · 七月十五日' : '限时挑战 · 单人', '' + (story ? '雨夜归来' : '回收磁带')),
-    '<div class="prose">' + text + '</div>' + difficulty(opts),
+    '<div class="prose">' +
+      text +
+      '</div><div>' +
+      difficulty(opts) +
+      '<div class="departure">' +
+      icon('gun') +
+      '信号枪 · ' +
+      (story ? startingRounds[opts.difficulty] : rules[opts.difficulty].ammo) +
+      ' 发' +
+      icon('bar') +
+      '红柄撬棍' +
+      icon('med') +
+      '急救包 × ' +
+      rules[opts.difficulty].meds +
+      '</div></div>',
     '<small>' +
       (story ? (saved() ? '进入后将替换本机剧情存档' : '自动保存至本机') : '不影响剧情存档') +
       '</small>' +
@@ -381,7 +408,8 @@ export function controls(touch, swapStick) {
     ['环顾', '鼠标或方向键', swapStick ? '滑动画面左侧' : '滑动画面右侧'],
     ['调查 / 开门 / 救援', 'E 或鼠标右键', '点手掌或交互提示'],
     ['手电筒', 'F', '点手电图标'],
-    ['信号枪', '鼠标左键或空格', '点准星按钮'],
+    ['切换武器', 'Q 或滚轮 · 1 枪 / 2 撬棍', '点' + (swapStick ? '右' : '左') + '下角武器图标'],
+    ['射击 / 挥击', '鼠标左键或空格', '点准星或撬棍按钮'],
     ['急救包', 'H', '点药箱'],
     ['调查手册 / 地图', 'J 或 Tab', '点笔记本'],
     ['联机集合', 'G', '点定位图标'],
@@ -392,7 +420,7 @@ export function controls(touch, swapStick) {
     heading(touch ? '手机 · 双指操作' : '键盘与鼠标', '操作说明'),
     '<dl class="control-list">' +
       keys +
-      '</dl><p class="rule">熄灯慢行，绕开浸水者，或用信号弹击倒它。红衣靠近时，持续用手电对准她。藏进柜子后等脚步远去，再按调查键离开。</p>',
+      '</dl><p class="rule">撬棍能打断浸水者的扑击，挥空也会消耗体力。信号弹能击倒它，枪声会引来同伴。红衣靠近时，用手电持续照住她。调查手册的「案情」页能跟踪线索。</p>',
     '<small>' +
       (touch ? '建议横屏，开启全屏可减少误触' : '若无法锁定鼠标，按住拖动即可环顾') +
       '</small>' +
@@ -410,7 +438,7 @@ export function records() {
     '</small>剧情存档</span>' +
     icon('next') +
     '</button>'
-  const chapters = ['loop', 'dawn', 'escape']
+  const chapters = ['loop', 'dawn', 'witness', 'escape']
     .map((k, i) => {
       const unlocked = records.endings.includes(k)
       return (
@@ -421,7 +449,7 @@ export function records() {
         '>' +
         seal(unlocked ? endings[k].seal : '未录') +
         '<span><small>' +
-        (i < 2 ? '剧情结局 · 0' + (i + 1) : '挑战结局') +
+        (i < 3 ? '剧情结局 · 0' + (i + 1) : '挑战结局') +
         '</small>' +
         (unlocked ? endings[k].headline : '尚未发现') +
         '</span>' +
@@ -518,43 +546,57 @@ export function reading(s, id, still) {
   return (
     '<div class="layer"><article class="evidence ' +
     (media ? 'has-photo ' : '') +
-    (id === 'wedding' ? 'red' : '') +
+    (id === 'wedding' ? 'red ' : '') +
+    'paper-' +
+    id +
     '">' +
     close() +
     picture +
     '<div class="written"><div class="stamp-row">' +
-    seal('存档') +
+    seal(id === 'hatch' ? '留存' : id === 'callback' ? '回拨' : '存档') +
     '<span>' +
     esc(item.sub) +
     '</span></div><h2>' +
     esc(item.title) +
     '</h2><section>' +
     lines +
-    '</section><footer><small>已记入调查手册</small>' +
+    '</section><footer>' +
     btn('back', '收起' + icon('next')) +
+    (['board', 'office-omen', 'callback', 'hatch'].includes(id) && !witnessed(s)
+      ? btn('track', icon('pin') + '追查敲门声', 'lead', 'witness')
+      : ['archive-seal', 'laundry-seal'].includes(id) && !hasTrue(s)
+        ? btn('track', icon('pin') + '追查名单', 'lead', 'truth')
+        : ['blueSlip', 'redSlip'].includes(id) && !s.notes.includes('supper')
+          ? btn('track', icon('pin') + '追查喜酒', 'lead', 'banquet')
+          : id === 'parcel' || id === 'reply'
+            ? btn(
+                'recorder',
+                icon('cassette') + (id === 'parcel' ? '播放答录带' : '听答录带背面'),
+                'lead listen-btn',
+                id === 'parcel' ? 'A' : 'B',
+              )
+            : '<small>已记入调查手册</small>') +
     '</footer></div></article></div>'
   )
 }
 export function choiceView(s) {
   const good = hasTrue(s)
+  const testify = witnessed(s)
   return frame(
     heading('第零层 · 23:47', '最后的广播'),
     '<div class="prose"><p>电梯的指示灯亮了。广播里传出姐姐的声音。</p><blockquote>“阿澈，你还记得我们的名字吗？”</blockquote><p>' +
-      (good
-        ? '名册和录音都在手里。现在，你可以念出那些从记录里消失的名字。'
-        : '录音和名册能还原那一晚。还可以返回四楼，前往' +
-          (!s.flags.archive ? '档案室' : '') +
-          (!s.flags.laundry && !s.flags.archive ? '和' : '') +
-          (!s.flags.laundry ? '洗衣房' : '') +
-          '寻找缺失的证物。') +
+      (testify
+        ? '我可以只念出他们的名字，也可以把派工单读给楼外的人听。轮到我说当晚发生了什么。'
+        : (good ? '名册与录音都在手里，足以恢复那一晚的广播。' : '电梯只能带我离开。') + missingLead(s)) +
       '</p></div>',
     btn('back', '再想想') +
       btn('ending', '呼叫电梯', '', 'loop') +
-      (good ? btn('ending', '广播名单', 'primary', 'dawn') : ''),
+      (good ? btn('ending', '广播名单', testify ? '' : 'primary', 'dawn') : '') +
+      (testify ? btn('ending', '向楼外作证', 'primary', 'witness') : ''),
     'final-choice',
   )
 }
-export function finished(s, info, memory, excerpt = null) {
+export function finished(s, info, memory, excerpt = null, revisit = false) {
   const won = memory || s.status === 'won'
   const key = memory || s.ending
   const data = endings[key]
@@ -569,7 +611,7 @@ export function finished(s, info, memory, excerpt = null) {
             ? '队伍中已经没有人能回应呼救。'
             : '电筒滚到了角落里。水声很近，近得像是在耳朵里。',
         s?.mode === 'story'
-          ? '信号弹可以击倒浸水者。用手电照住红衣，或退进柜子等待。'
+          ? '用撬棍打断浸水者的扑击，或用信号弹击倒它。红衣怕手电光。'
           : '注意调查手册中的目标房间，优先带走红色磁带。',
       ]
   let options = btn('return', '回主菜单')
@@ -577,13 +619,22 @@ export function finished(s, info, memory, excerpt = null) {
   else if (info)
     options += info.host === info.id ? btn('backRoom', '回到房间', 'primary') : '<small>等待房主</small>'
   else if (!memory) {
-    if (!won && s.mode === 'story' && saved()) options += btn('continue', '从存档继续', 'primary')
+    if (won && revisit && s.mode === 'story') options += btn('revisit', '回到广播前', 'primary')
+    else if (!won && s.mode === 'story' && saved()) options += btn('continue', '从存档继续', 'primary')
     else options += btn('retry', s.mode === 'story' ? '重新调查' : '再挑战一次', 'primary')
   } else options = btn('back', '回到档案', 'primary')
+  if (key === 'witness' && won)
+    options =
+      btn('dispatch', icon('book') + '查存根', 'listen-btn') +
+      btn('recorder', icon('cassette') + '听背面', 'listen-btn', 'B') +
+      options
   return (
     '<section class="epilogue ' +
     (won ? key : 'failure') +
-    '"><div class="last-photo"><i></i></div><div class="last-write">' +
+    '"><div class="last-photo"><i></i></div>' +
+    (won && ['dawn', 'witness'].includes(key) ? broadcast() : '') +
+    (key === 'witness' ? lastTape() : '') +
+    '<div class="last-write">' +
     seal(won ? data.seal : '失联') +
     '<h2>' +
     title +
@@ -608,9 +659,34 @@ export function finished(s, info, memory, excerpt = null) {
 
 export function journal(s, p, tab, guide = true) {
   let page = ''
-  const tabs = { map: '地图', evidence: '线索', kit: '携带物' }
+  const tabs = {
+    map: '地图',
+    ...(s.mode === 'story' ? { trails: '案情' } : {}),
+    evidence: s.mode === 'challenge' ? '留言' : '线索',
+    kit: '携带物',
+  }
   if (tab === 'map') {
     page = floorMap(s, p, guide)
+  } else if (tab === 'trails' && s.mode === 'story') {
+    page = threadsView(s, p)
+  } else if (tab === 'evidence' && s.mode === 'challenge') {
+    page =
+      '<section class="tape-log">' +
+      tapeClips
+        .map(
+          (text, i) =>
+            '<p>' +
+            icon('cassette') +
+            '<b>0' +
+            (i + 1) +
+            '</b>　' +
+            (i < s.tapes
+              ? text + btn('recorder', icon('volume') + '重听', 'tape-play', String(i))
+              : '尚未回收') +
+            '</p>',
+        )
+        .join('') +
+      '</section>'
   } else if (tab === 'evidence') {
     const notes = noteOrder.filter((k) => s.notes.includes(k))
     page =
@@ -629,8 +705,13 @@ export function journal(s, p, tab, guide = true) {
       ['light', '手电筒', '持续照射红衣可以驱散她。'],
       ['med', '急救包 × ' + p.meds, '一次能恢复 58 点生命。'],
     ]
-    if (s.flags.gun) list.push(['ammo', '信号枪 · ' + p.ammo + ' 发', '击倒浸水者，也能短暂阻止红衣。'])
     if (s.mode === 'story') {
+      if (s.flags.fuse && !s.flags.office) list.push(['light', '备用保险芯', '修复值班室的配电箱。'])
+      if (s.notes.includes('blueSlip') && !s.flags.blueCup)
+        list.push(['book', '青色代班签', '替陈师傅放在喜堂左杯旁。'])
+      if (s.notes.includes('redSlip') && !s.flags.redCup)
+        list.push(['book', '红纸席签', '替林晚放在喜堂右杯旁。'])
+      if (s.flags.hatch) list.push(['book', '派工单第三联', '调度室下令封闸的凭证。'])
       if (s.flags.fuse) list.push(['key', '值班室钥匙', '刻着 ' + doorNumber(s, 'office') + ' 的字样。'])
       if (s.flags.ward || s.flags.wedding)
         list.push([
@@ -642,17 +723,34 @@ export function journal(s, p, tab, guide = true) {
       if (s.flags.laundry) list.push(['book', '病员名册', '五个被人划掉的名字。'])
     } else list.push(['cassette', '红色磁带　' + s.tapes + ' / 5', '队伍共享回收进度。'])
     page =
+      '<div class="inventory">' +
+      equipmentView(s, p) +
+      (s.mode === 'story' && p.room !== 'refuge'
+        ? btn(
+            'recorder',
+            icon('cassette') +
+              '工具袋里的答录带<em>' +
+              (s.flags.answered ? '背面有新的留言' : '听听家里的声音') +
+              '</em>' +
+              icon('next'),
+            'listen-row',
+            s.flags.answered ? 'B' : 'A',
+          )
+        : '') +
       '<div class="bag">' +
-      list
+      (p.room === 'refuge' ? [] : list)
         .map(
           ([ic, n, t]) =>
             '<div>' + icon(ic) + '<section><strong>' + n + '</strong><p>' + t + '</p></section></div>',
         )
         .join('') +
-      '</div>'
+      '</div></div>'
   }
   return frame(
-    heading(locationName(s, p.room), s.mode === 'challenge' ? '回收记录' : chapters[chapter(s)]),
+    heading(
+      locationName(s, p.room),
+      s.mode === 'challenge' ? '回收记录' : p.room === 'refuge' ? '八岁的我' : chapters[chapter(s)],
+    ),
     choice('journalTab', tabs, tab) + page,
     '<small>' +
       (s.team ? '联机中 · 调查仍在继续' : '调查已暂停') +

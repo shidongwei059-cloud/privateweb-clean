@@ -57,7 +57,7 @@ export function voiceover(prefs, context) {
     if (!source(id) || prefs.muted || document.hidden) return
     const ctx = context(),
       key = session,
-      ids = after ? [id, after] : [id]
+      ids = after ? [id].concat(after) : [id]
     if (ctx) {
       try {
         const due = ctx.currentTime + delay / 1000
@@ -95,5 +95,10 @@ export function voiceover(prefs, context) {
     const ctx = context()
     if (ctx && source(id) && !prefs.muted) decode(ctx, id)
   }
-  return { sync, stop, perform, prepare }
+  function buffers(ids) {
+    const ctx = context()
+    if (!ctx) return Promise.resolve([])
+    return Promise.all(ids.map((id) => (source(id) ? decode(ctx, id).catch(() => null) : null)))
+  }
+  return { sync, stop, perform, prepare, buffers }
 }

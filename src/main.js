@@ -1,3 +1,4 @@
+import { movementClock, settleMotion } from './game/movement-clock.js'
 import { stage } from './render/stage.js'
 import { createGame, act, step } from './game/engine.js'
 import { available, targeting } from './game/actions.js'
@@ -9,6 +10,14 @@ import { invitationURL, joinedRoomCode } from './invite.js'
 import { createAudio } from './audio.js'
 import { controls, isTouch } from './input.js'
 import { mountPuzzle } from './ui/puzzle.js'
+import { mountCallback } from './ui/callback.js'
+import { mountReply } from './ui/reply.js'
+import { mountDispatch } from './ui/dispatch.js'
+import { mountRecorder } from './ui/recorder.js'
+import { extension } from './game/story.js'
+import { feastNames } from './game/banquet.js'
+import { weaponName } from './game/equipment.js'
+import { threads } from './ui/investigation.js'
 import * as pages from './ui/views.js'
 import { createHUD } from './ui/hud.js'
 import { voiceover } from './ui/voice.js'
@@ -30,9 +39,10 @@ const audio = createAudio(spatialCue),
   prefs = preferences(),
   voice = voiceover(prefs, audio.context)
 const footsteps = movementSounds(audio)
-// Only the optional short edition contains these four playable snapshots.
+// Only the optional short edition contains playable chapter snapshots.
 // Starting or replaying a scene must leave the original snapshot untouched.
-const encounters = __ENCOUNTERS__
+const samples = __ENCOUNTERS__
+let encounters = samples?.[0]
 const joinCode = encounters ? '' : joinedRoomCode(location.search)
 const form = {
   name: String(read('name', '')),
@@ -46,6 +56,9 @@ let scene,
   info,
   myId = '1',
   clean = null,
+  device = null,
+  inspection = null,
+  beforeBroadcast = null,
   seq = 0,
   notifying,
   previous = 0,
@@ -66,6 +79,7 @@ const settingsChanged = () => {
   audio.volume(prefs.volume)
   audio.mute(prefs.muted || document.hidden)
   voice.sync()
+  inspection?.sync?.()
   root.classList.toggle('swap-stick', isTouch && prefs.swapStick)
   root.classList.toggle('reduced', !prefs.motion)
   root.classList.toggle('no-flash', !prefs.flashes)
@@ -90,6 +104,7 @@ function notify(text, duration = 2750) {
   n.classList.toggle('show', !!text)
   if (text) notifying = setTimeout(() => n.classList.remove('show'), duration)
 }
+const walking = movementClock()
 const input = controls({
   canvas: $('view'),
   stick: hud.stick,
@@ -97,12 +112,12 @@ const input = controls({
   settings: prefs,
   playing,
   command,
-  sync,
+  sync: (stamp) => sync(stamp, true),
   changed() {
     if (client && playing() && player()) client.sendInput(input.input(0, player()))
   },
   assist: () => {
-    if (playing()) hud.tip('按住拖动环顾 · 方向键转头 · 空格发射', 4200)
+    if (playing()) hud.tip('按住拖动环顾 · 方向键转头 · Q 切换 · 空格攻击', 4200)
   },
 })
 
@@ -117,8 +132,11 @@ function safeSave() {
   }
 }
 function render() {
+  endFeast()
+  inspection?.close()
   clean?.()
   clean = null
+  device = null
   const { name, arg } = history.at(-1)
   const play = name === 'play'
   root.classList.toggle('menu', !game)
@@ -156,13 +174,19 @@ function render() {
   if (play) {
     screen.replaceChildren()
     previous = lastPhysics = performance.now()
+    walking.reset()
     if (navigator.userActivation?.isActive) input.lock()
     return
   }
   let html = ''
   switch (name) {
     case 'menu':
-      html = pages.menu(prefs, encounters ? '' : reconnectCode(), encounters)
+      html = pages.menu(
+        prefs,
+        encounters ? '' : reconnectCode(),
+        encounters,
+        !!samples && encounters === samples[1],
+      )
       break
     case 'encounter':
       html = pages.encounter(prefs, arg)
@@ -220,8 +244,30 @@ function render() {
       html = pages.finished(null, null, arg)
       break
     case 'ending':
-      html = pages.finished(game, info, null, excerpt)
+      html = pages.finished(game, info, null, excerpt, !!beforeBroadcast)
       break
+    case 'callback':
+      screen.replaceChildren()
+      device = mountCallback(screen, {
+        extension: game.notes.includes('board') ? extension(game) : null,
+        submit: (value) => send('solve', 'omen', value),
+        tone: () => (prefs.muted || document.hidden ? null : audio.context()),
+        volume: () => prefs.volume,
+        reduced: !prefs.motion,
+        back,
+      })
+      clean = device.destroy
+      return
+    case 'reply':
+      screen.replaceChildren()
+      device = mountReply(screen, {
+        submit: (value) => send('solve', 'panel', value),
+        cue: audio.cue,
+        reduced: !prefs.motion,
+        back,
+      })
+      clean = device.destroy
+      return
     case 'puzzle':
       screen.replaceChildren()
       clean = mountPuzzle(screen, game, arg, {
@@ -263,6 +309,7 @@ function quit() {
   client = null
   info = null
   game = null
+  beforeBroadcast = null
   excerpt = null
   myId = '1'
   interactions = []
@@ -273,6 +320,7 @@ function quit() {
   single('menu')
 }
 function resetAim() {
+  walking.reset()
   const p = player()
   if (p.room === 'ward' && prefs.frights) voice.prepare('flower')
   input.view(p)
@@ -280,19 +328,62 @@ function resetAim() {
   aimed = targeting(game, p, interactions)
   precision = 0
 }
-function start(s, id = '1') {
+function start(s, id = '1', revisit = false) {
   scene.resetFrights()
+  beforeBroadcast = null
   game = s
   myId = id
   seq = game.seq
   lastSave = s.time
   resetAim()
-  single('play')
+  single(revisit ? 'choice' : 'play')
+  if (revisit) history.unshift({ name: 'play' })
   hud.init(game, player(), prefs.swapStick, excerpt)
   hud.feedback('door')
   if (s.team && !isTouch && !input.locked()) hud.tip('点击画面锁定视角　G 集合　J 地图')
-  if (!s.team && s.time === 0) safeSave()
+  if (!s.team && (s.time === 0 || revisit)) safeSave()
   audio.cue('start')
+  if (player().room === 'refuge') enterRefuge()
+  if (s.mode === 'story' && s.time < 1 && !excerpt) {
+    voice.perform('parcel', null, 380)
+    if (prefs.caption) hud.caption('「阿澈，枪里还有信号弹。红把的撬棍，也带上。」', 5900)
+  }
+}
+function enterRefuge() {
+  audio.cue('crossing')
+  if (!game.flags.bottle) {
+    voice.perform('glass', null, 540)
+    if (prefs.caption) hud.caption('「姐，我的汽水呢？我们什么时候回家？」', 5500)
+  } else if (game.flags.petal) {
+    voice.perform('window', null, 450)
+    if (prefs.caption) hud.caption('「阿澈，踩上箱子，从送药的小窗钻出去。陈师傅在那头接你。」', 6800)
+  }
+}
+const speechTimers = []
+function endFeast() {
+  if (!speechTimers.length) return
+  speechTimers.splice(0).forEach(clearTimeout)
+  voice.stop()
+  hud.caption('')
+}
+function speakAtTable() {
+  endFeast()
+  voice.perform('noodles', ['table', 'warm'], 690)
+  const lines = [
+    [780, '陈师傅　「林护士，你的面都坨了。」', 3140],
+    [3960, '林晚　「陈师傅，坐下吧。今天我请客。」', 3940],
+    [7960, '陈师傅　「哎。这碗，还是热的。」', 3620],
+  ]
+  for (const [delay, line, ms] of lines)
+    speechTimers.push(
+      setTimeout(() => {
+        if (playing() && prefs.caption) hud.caption(line, ms)
+      }, delay),
+    )
+}
+function playEnding(key) {
+  if (key === 'witness') voice.perform('roll', ['called', 'here', 'testify', 'homeward'], 800)
+  if (key === 'dawn') voice.perform('roll', ['called', 'here'], 800)
 }
 function fresh(mode) {
   const seed = new Uint32Array(1)
@@ -310,11 +401,17 @@ function screenChanged() {
       voice.stop()
       single('ending')
       audio.cue(win ? 'ending' : 'lost')
-      if (game.ending === 'dawn') voice.perform('here', null, 1670)
+      playEnding(game.ending)
     }
     return
   }
   if (page() === 'puzzle' && (game.flags[p.room] || p.down)) single('play')
+  if (page() === 'callback') {
+    if (p.down || game.flags.callback) return single('play')
+    if (game.notes.includes('board')) device?.setExtension(extension(game))
+  }
+  if (page() === 'reply' && (p.down || game.flags.answered)) return single('play')
+  if (p.down) inspection?.close()
   if (p.down && page() === 'choice') single('play')
 }
 
@@ -332,19 +429,45 @@ function react() {
     switch (e.type) {
       case 'door':
         if (mine) {
+          endFeast()
           if (e.from === 'ward') voice.stop()
           resetAim()
           hud.feedback('door')
           scene.load(p.room)
-          audio.cue(p.room === 'zero' || e.from === 'zero' ? 'lift' : 'door')
+          if (p.room === 'refuge') enterRefuge()
+          else if (e.from === 'refuge') {
+            audio.cue('crossing')
+            voice.stop()
+            hud.caption('')
+          } else audio.cue(p.room === 'zero' || e.from === 'zero' ? 'lift' : 'door')
           if (!game.team) safeSave()
         } else if (e.from === p.room || here) audio.cue('door', 0.45, 0.45)
+        break
+      case 'remember':
+        if (here && playing()) {
+          audio.cue(e.key === 'bottle' ? 'bottle' : 'paper')
+          if (e.key === 'bottle') hud.tip('瓶盖上画着一只小蜗牛', 2500)
+          if (e.key === 'flower') msg('「给顾叔叔别高一点，他们才看得见。」')
+          if (e.key === 'petal') {
+            voice.perform('window', null, 90)
+            if (prefs.caption) hud.caption('「阿澈，踩上箱子，从送药的小窗钻出去。陈师傅在那头接你。」', 6500)
+          }
+        } else if (!here) notify('有人想起了那一夜 · 调查手册已更新')
+        break
+      case 'climb':
+        if (mine) {
+          audio.cue('crossing', 0, 0.66)
+          voice.perform('outside', null, 170)
+          if (prefs.caption) hud.caption('「孩子，手给我！别往下看。」', 3190)
+        }
         break
       case 'read':
         if (mine) {
           if (e.key === 'home' && e.first) scene.photo()
           // A newly found seal replaces the completed mechanism in the back stack.
-          if (page() === 'puzzle' && game.flags[p.room]) history.pop()
+          if ((page() === 'puzzle' && game.flags[p.room]) || ['callback', 'reply'].includes(page()))
+            history.pop()
+          if (e.first && (e.key === 'home-cache' || e.key === 'hatch')) safeSave()
           if (e.key === 'home-omen') {
             scene.capture(game, p)
             if (!game.team && scene.still) {
@@ -357,6 +480,13 @@ function react() {
           narrate(e.key)
         }
         break
+      case 'callback':
+      case 'reply':
+        if (mine) open(e.type)
+        break
+      case 'answer':
+        if (here) audio.cue('answer', 0.14)
+        break
       case 'puzzle':
         if (mine) open('puzzle', e.key)
         break
@@ -367,7 +497,13 @@ function react() {
         if (!mine) notify(e.text)
         break
       case 'notice':
-        if (mine) notify(e.text)
+        if (mine) {
+          if (device) device.wrong()
+          notify(e.text)
+        }
+        break
+      case 'track':
+        if (mine) hud.tip('正在跟踪 · ' + threads[e.key], 2500)
         break
       case 'pickup':
       case 'success':
@@ -376,10 +512,16 @@ function react() {
         if (mine || e.type === 'success' || e.type === 'valve' || e.shared) {
           notify(e.text)
           audio.cue(e.type)
+          if (e.voice) voice.perform(e.voice, null, 180)
+          if (e.clip && prefs.caption) hud.caption(e.clip, 4900)
         }
         break
       case 'wrong':
         if (mine) {
+          if (e.key === 'callback' || e.key === 'reply') {
+            if (page() === e.key) device?.wrong()
+            break
+          }
           audio.cue('wrong')
           notify('机关没有松开')
         }
@@ -391,6 +533,69 @@ function react() {
           if (game.team && !playing()) notify('正在受到攻击 · 生命 ' + p.hp, 1800)
         }
         break
+      case 'slip':
+        notify(
+          '收进手册 · ' +
+            feastNames[e.key] +
+            (game.notes.includes('blueSlip') && game.notes.includes('redSlip')
+              ? '　两张纸签可以带回喜堂了'
+              : ''),
+          3800,
+        )
+        if (!game.team) safeSave()
+        break
+      case 'beckon':
+        if (here) {
+          audio.cue('porcelain', e.key === 'blueCup' ? -0.26 : 0.26)
+          hud.tip(e.key === 'blueCup' ? '湿脚印正向你靠近 · 准备武器' : '红衣应声赴席 · 转身用手电照住她', 3300)
+        }
+        break
+      case 'seat':
+        if (here) {
+          audio.cue('porcelain', e.key === 'blueCup' ? -0.26 : 0.26)
+          if (e.both && playing()) {
+            hud.tip('身后响起碗筷声 · 绕到椅子前看看', 5600)
+            speakAtTable()
+          } else if (!e.both) hud.tip(e.key === 'blueCup' ? '青签落座 · 陈有生' : '红签落座 · 林晚', 3100)
+        } else if (e.both) notify('喜堂开席了 · 这里不再有追兵')
+        break
+      case 'pry':
+      case 'swap':
+        if (here) {
+          if (mine) audio.cue(e.type, -0.28)
+          else playHere(e.type, game.players[e.id])
+        }
+        if (mine && e.type === 'swap')
+          hud.tip(
+            e.key === 'bar'
+              ? '红柄撬棍 · 近身挥击消耗体力'
+              : (game.flags.gun ? '快冷' : '') + weaponName.gun + ' · 剩余 ' + p.ammo + ' 发',
+            2400,
+          )
+        break
+      case 'watchman':
+        if (here && playing() && p.weapon === 'gun' && p.lastFire < game.time - 1)
+          hud.tip(isTouch ? '瞄准浸水者，点准星开枪' : '瞄准浸水者 · 左键或空格开枪', 3200)
+        break
+      case 'empty':
+        if (mine) {
+          audio.cue('dry', -0.24)
+          hud.tip(isTouch ? '信号弹耗尽 · 点武器换撬棍' : '信号弹耗尽 · 按 Q 换撬棍', 2600)
+        }
+        break
+      case 'swing': {
+        const solid = e.target && e.key !== 'bride'
+        const sound = solid ? 'blow' : 'swing'
+        if (here) {
+          if (mine) audio.cue(sound, -0.19)
+          else playHere(sound, game.players[e.id])
+        }
+        if (mine && solid) {
+          hud.feedback('attack')
+          msg(e.killed ? '浸水者倒下了' : '它失去了平衡 · 再来一下')
+        } else if (mine && e.key === 'bride') msg('撬棍穿了过去 · 快照住红衣')
+        break
+      }
       case 'shot':
         if (here) {
           if (mine) audio.cue('shot', -0.17)
@@ -429,7 +634,8 @@ function react() {
         break
       case 'down':
       case 'revive':
-        if (mine && e.type === 'down' && ['read', 'choice', 'puzzle'].includes(page())) single('play')
+        if (mine && e.type === 'down' && ['read', 'choice', 'puzzle', 'callback', 'reply'].includes(page()))
+          single('play')
         notify(e.text)
         audio.cue(e.type)
         break
@@ -490,9 +696,25 @@ function react() {
   screenChanged()
 }
 function narrate(key) {
-  if (key === 'office-omen') voice.perform('line', 'reply')
-  if (key === 'archive-seal') voice.perform('tape')
-  if (key === 'intro') voice.perform('call')
+  const clip = {
+    intro: 'call',
+    parcel: 'parcel',
+    'home-omen': 'door',
+    board: 'warn',
+    'ward-seal': 'badge',
+    'wedding-seal': 'veil',
+    'archive-seal': 'tape',
+    callback: 'callback',
+    hatch: 'hatch',
+    reply: 'knockback',
+    bottle: 'glass',
+    petal: 'window',
+    passage: 'promise',
+  }[key]
+  if (key === 'supper') voice.perform('noodles', ['table', 'warm'], 120)
+  else if (key === 'office-omen') voice.perform('line', 'reply')
+  else if (clip) voice.perform(clip, null, key === 'reply' ? 1680 : 160)
+  else voice.stop()
 }
 function send(type, target, value) {
   if (!game || game.status !== 'playing') return
@@ -598,8 +820,48 @@ function command(cmd, value) {
     changePrefs()
     return
   }
+  if (inspection) {
+    if (cmd === 'back') inspection.close()
+    return
+  }
+  if (cmd === 'dispatch') {
+    const here = page() === 'ending' && game?.status === 'won' && game.ending === 'witness'
+    const album = page() === 'memory' && history.at(-1).arg === 'witness'
+    if (!here && !album) return
+    inspection = mountDispatch(screen, {
+      audio,
+      voice,
+      prefs,
+      closed: () => {
+        inspection = null
+      },
+    })
+    return
+  }
+  if (cmd === 'recorder') {
+    const count = game?.mode === 'challenge' ? game.tapes : 0
+    const fromAlbum = page() === 'memory' && history.at(-1).arg === 'witness'
+    const canFlip = fromAlbum || game?.flags.answered
+    if (!fromAlbum && (!game || (game.mode === 'challenge' && !count) || player().room === 'refuge')) return
+    inspection = mountRecorder(screen, {
+      audio,
+      voice,
+      prefs,
+      count,
+      canFlip,
+      first: count ? Number(value) : value,
+      closed: () => {
+        inspection = null
+      },
+    })
+    return
+  }
   if (cmd === 'back') return back()
   if (encounters) {
+    if (cmd === 'moreScenes' && page() === 'menu') {
+      encounters = encounters === samples[0] ? samples[1] : samples[0]
+      return render()
+    }
     if (cmd === 'encounter' && page() === 'menu' && Object.hasOwn(encounters, value)) {
       return open('encounter', encounters[value])
     }
@@ -643,7 +905,21 @@ function command(cmd, value) {
     voice.perform('call')
     return
   }
-  if (cmd === 'ending') return send('choose', 'puzzle', value)
+  if (cmd === 'ending' && page() === 'choice') {
+    if (!encounters && !game.team && game.mode === 'story') {
+      safeSave()
+      beforeBroadcast = saved()
+    }
+    return send('choose', 'puzzle', value)
+  }
+  if (cmd === 'revisit' && page() === 'ending' && beforeBroadcast && !game.team)
+    return start({ ...beforeBroadcast, revisited: true }, '1', true)
+  if ((cmd === 'track' || cmd === 'equip') && game?.status === 'playing') {
+    single('play')
+    send(cmd === 'track' ? 'track' : 'swap', undefined, value)
+    safeSave()
+    return
+  }
   if (cmd === 'use' && playing()) {
     const p = player()
     if (p.down) return
@@ -658,14 +934,9 @@ function command(cmd, value) {
     }
     return send('use', target.key)
   }
-  if (cmd === 'fire' && playing()) {
-    if (!game.flags.gun) {
-      if (aimed) command('use')
-      return
-    }
-    return send('fire')
-  }
-  if (['torch', 'heal', 'ping'].includes(cmd) && playing()) return send(cmd)
+  if (cmd === 'equipBar' && playing()) return send('swap', undefined, 'bar')
+  if (cmd === 'equipGun' && playing()) return send('swap', undefined, 'gun')
+  if (['torch', 'heal', 'ping', 'swap', 'fire'].includes(cmd) && playing()) return send(cmd)
   if (cmd === 'journalTab') {
     history.at(-1).arg = value
     render()
@@ -677,7 +948,11 @@ function command(cmd, value) {
     narrate(value)
     return
   }
-  if (cmd === 'memory') return open('memory', value)
+  if (cmd === 'memory') {
+    open('memory', value)
+    playEnding(value)
+    return
+  }
   if (cmd === 'saveFiles' && page() === 'records') return open('saveFiles')
   if (cmd === 'exportSave' && page() === 'saveFiles') {
     const current = saved()
@@ -814,6 +1089,7 @@ document.addEventListener('visibilitychange', () => {
     voice.stop()
   } else if (began) audio.enable()
   settingsChanged()
+  walking.reset()
   previous = lastPhysics = performance.now()
 })
 window.addEventListener('pagehide', safeSave)
@@ -832,7 +1108,7 @@ $('view').addEventListener('webglcontextrestored', () => {
 
 // Input transitions also advance the simulation. A slow frame must not charge
 // an entire frame of movement to a key that was pressed just before rendering.
-function sync(timestamp) {
+function sync(timestamp, transition = false) {
   const p = player()
   if (!playing() || !p) return
   const now = Math.min(performance.now(), timestamp)
@@ -844,15 +1120,23 @@ function sync(timestamp) {
     p.yaw = packet.yaw
     p.pitch = packet.pitch
   } else {
-    const budget = scene.software ? 0.32 : 0.25
+    const budget = scene.software ? 0.46 : 0.25
     // Loading geometry or a long shader compilation must not teleport a
     // player past a door. The timed escape still counts real seconds.
     if (game.mode === 'challenge' && dt > budget) game.time += dt - budget
-    precision += Math.min(dt, budget)
+    const seconds = Math.min(dt, budget)
+    const missing = walking.sample(
+      now,
+      seconds,
+      transition,
+      p.hidden || p.down || p.pryTarget || p.climbing !== undefined,
+    )
+    precision += seconds
     while (precision >= 1 / 60 && playing()) {
       step(game, 1 / 60, { [myId]: packet })
       precision -= 1 / 60
     }
+    if (missing && game.status === 'playing') settleMotion(p, packet, missing)
     if (game.seq > seq || game.status !== 'playing') react()
     if (!encounters && game.time - lastSave >= 16 && game.mode === 'story') safeSave()
   }
@@ -913,6 +1197,14 @@ async function boot() {
     scene.frame(null, null, 0.04, [], false, true)
     $('loader').remove()
     if (joinCode) open('online')
+    // On software WebGL, a queued draw can stall animation callbacks for
+    // several hundred milliseconds while DOM input still arrives normally.
+    // Keep presses, releases and short melee actions on the simulation clock.
+    if (scene.software)
+      setInterval(() => {
+        if (!lost && !document.hidden && playing() && performance.now() - lastPhysics > 85)
+          sync(performance.now())
+      }, 60)
     requestAnimationFrame(animate)
   } catch (err) {
     console.error(err)

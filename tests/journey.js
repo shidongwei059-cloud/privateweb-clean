@@ -2,7 +2,8 @@
 // and uses the same aiming thresholds and interaction distances as a player.
 import { navigation, dist, doorNumber, bearing, clear, asPoint, layouts } from '../src/game/world.js'
 import { answer } from '../src/game/story.js'
-import { available, targeting } from '../src/game/actions.js'
+import { available, targeting, inReach } from '../src/game/actions.js'
+import { childHeight } from '../src/game/memory.js'
 import { step, act } from '../src/game/engine.js'
 import assert from 'node:assert/strict'
 
@@ -21,7 +22,13 @@ export function testingPlayer(game, id = '1') {
     assert.ok(o, p.room + ' missing ' + key + ' at ' + game.time)
     const grid = navigation(p.room)
     if (targeting(game, p)?.key !== key) {
-      const options = grid.pool.filter((n) => dist(n, o) < 1.65 && dist(n, o) > 0.6 && clear(p.room, n, o))
+      const options = grid.pool.filter(
+        (n) =>
+          dist(n, o) < 1.65 &&
+          dist(n, o) > 0.6 &&
+          clear(p.room, n, o) &&
+          inReach({ ...n, room: p.room }, o, -0.15),
+      )
       options.sort((a, b) => dist(a, p) - dist(b, p))
       let path
       for (const n of options) {
@@ -36,7 +43,10 @@ export function testingPlayer(game, id = '1') {
         }
       }
     }
-    tick({ yaw: bearing(p, o), pitch: Math.atan2(o.y - 1.57, dist(p, o)) })
+    tick({
+      yaw: bearing(p, o),
+      pitch: Math.atan2(o.y - (p.room === 'refuge' ? childHeight : 1.57), dist(p, o)),
+    })
     wait(0.45)
     const aimed = targeting(game, p)?.key
     assert.equal(
@@ -57,7 +67,7 @@ export function testingPlayer(game, id = '1') {
   function use(key) {
     approach(key)
     act(game, id, { type: 'use', target: key })
-    if (game.status === 'playing') wait()
+    if (game.status === 'playing') wait(p.climbing !== undefined ? 3.5 : p.pryTarget ? 0.92 : 0.6)
   }
   function go(r) {
     if (r === p.room) return

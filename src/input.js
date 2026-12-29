@@ -84,6 +84,18 @@ export function controls({ canvas, stick, knob, settings, command, playing, assi
     if (playing() && !lockRequested && locked()) aim(e.movementX * 0.00226, e.movementY * 0.00226)
   })
   canvas.addEventListener('contextmenu', (e) => e.preventDefault())
+  let lastCycle = -1000
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (!playing() || e.ctrlKey || !e.deltaY) return
+      e.preventDefault()
+      // A single flick on a trackpad generates many wheel events.
+      if (e.timeStamp - lastCycle > 180) command('swap')
+      lastCycle = e.timeStamp
+    },
+    { passive: false },
+  )
   canvas.addEventListener('pointerdown', (e) => {
     if (!playing()) return
     if (e.button === 2) {
@@ -203,6 +215,9 @@ export function controls({ canvas, stick, knob, settings, command, playing, assi
       KeyE: 'use',
       KeyF: 'torch',
       KeyH: 'heal',
+      KeyQ: 'swap',
+      Digit1: 'equipGun',
+      Digit2: 'equipBar',
       Space: 'fire',
       KeyM: 'sound',
       KeyG: 'ping',

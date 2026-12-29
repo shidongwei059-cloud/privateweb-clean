@@ -2,6 +2,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { openCase, pair } from './coop-driver.js'
+import { bearing } from '../src/game/world.js'
+import { answer } from '../src/game/story.js'
 
 async function finish(a, b, ending) {
   await Promise.all([a, b].map((p) => p.phase('ended')))
@@ -73,3 +75,106 @@ test('two players collect five shared tapes and beat the clock', { timeout: 9000
   await finish(a, b, 'escape')
   assert.ok(b.state.remaining > 0)
 })
+
+test(
+  'partners can split the leads, share a recollection and testify together',
+  { timeout: 165000 },
+  async (t) => {
+    const [a, b] = await openCase(t, 'calm')
+    a.action('swap', undefined, 'bar')
+    b.action('track', undefined, 'witness')
+    await a.see((s, p) => p.weapon === 'bar' && s.players[b.id].track === 'witness')
+    assert.equal(a.state.players[a.id].track, 'main')
+    assert.equal(a.state.players[b.id].weapon, 'gun')
+    await Promise.all([
+      a.go('office').then(async () => {
+        await a.use('clue', (s) => s.notes.includes('office'))
+        await a.solve('office')
+        await a.use('cache', (s) => s.flags.gun)
+        await a.use('omen', (s) => s.notes.includes('office-omen'))
+      }),
+      b.use('board', (s) => s.notes.includes('board')).then(() => b.go('office')),
+    ])
+    await a.see((s) => s.notes.includes('board'))
+    await a.use('omen', (s) => s.events.some((e) => e.type === 'callback'))
+    a.action('solve', 'omen', answer(a.state, 'callback'))
+    await b.see((s) => s.flags.callback)
+    const investigate = async (person, rooms) => {
+      for (const room of rooms) {
+        await person.go(room)
+        await person.use('clue', (s) => s.notes.includes(room))
+        await person.solve(room)
+      }
+      await person.see((s) => s.flags.ward && s.flags.wedding, 35)
+      await person.go('zero')
+    }
+    await Promise.all([investigate(a, ['ward', 'archive']), investigate(b, ['wedding', 'laundry'])])
+    await b.use('panel', (s) => s.flags.hatch)
+    await a.see((s) => s.flags.hatch)
+    await Promise.all([a, b].map((person) => person.use('panel', (_, p) => p.room === 'refuge')))
+    await a.use('bottle', (s) => s.flags.bottle)
+    await b.see((s) => s.flags.bottle)
+    await b.use('flower', (s) => s.flags.flower)
+    await a.see((s) => s.flags.flower)
+    await a.use('petal', (s) => s.flags.petal)
+    await b.see((s) => s.flags.petal)
+    await Promise.all(
+      [a, b].map((person) => person.use('window', (s, p) => p.room === 'zero' && s.flags.remembered)),
+    )
+    assert.equal(a.state.notes.filter((key) => key === 'passage').length, 1)
+    await a.use('panel', (s) => s.events.some((e) => e.type === 'reply' && e.id === a.id))
+    a.action('solve', 'panel', answer(a.state, 'reply'))
+    await b.see((s) => s.flags.answered)
+    await Promise.all([a.use('valveA', (s) => s.flags.valveA), b.use('valveB', (s) => s.flags.valveB)])
+    await a.see((s) => s.flags.valveB)
+    await a.use('puzzle', (s) => s.events.some((e) => e.type === 'choice' && e.id === a.id))
+    a.action('choose', 'puzzle', 'witness')
+    await finish(a, b, 'witness')
+  },
+)
+
+test(
+  'two paper slips shared between real peers can make the wedding hall safe',
+  { timeout: 90000 },
+  async (t) => {
+    const [a, b] = await pair(t, 'story', 'calm')
+    a.send({ type: 'action', action: { type: 'fire', room: 'hall', yaw: 0, pitch: 0 } })
+    await b.see((s) => s.notes.includes('blueSlip'))
+    assert.equal(b.state.kills, 1)
+    await Promise.all([a.go('home'), b.go('home')])
+    await a.use('clue', (s) => s.notes.includes('home'))
+    await a.solve('home')
+    await a.use('cache', (s) => s.flags.fuse)
+    await b.see((s) => s.flags.fuse)
+    await Promise.all([a.go('office'), b.go('office')])
+    await b.use('clue', (s) => s.notes.includes('office'))
+    await b.solve('office')
+    await a.see((s) => s.flags.office)
+    await Promise.all([a.go('wedding'), b.go('wedding')])
+    await a.use('clue', (s) => s.notes.includes('wedding'))
+    await a.solve('wedding')
+    await b.see((s) => s.flags.wedding)
+    const start = b.state.time
+    for (;;) {
+      const s = b.state
+      const p = s.players[b.id]
+      const foe = s.enemies.find((e) => e.room === 'wedding' && e.type === 'bride' && !e.dead)
+      if (s.notes.includes('redSlip')) break
+      assert.ok(foe, 'the veil should be approaching the investigators')
+      assert.ok(s.time - start < 12, 'a flashlight can release the red slip')
+      b.send({ type: 'input', input: { room: p.room, x: 0, z: 0, yaw: bearing(p, foe), pitch: -0.1 } })
+      await b.see((next) => next.time > s.time)
+    }
+    await a.see((s) => s.notes.includes('redSlip'))
+    b.action('track', undefined, 'banquet')
+    await a.see((s) => s.players[b.id].track === 'banquet')
+    await Promise.all([a.use('blueCup', (s) => s.flags.blueCup), b.use('redCup', (s) => s.flags.redCup)])
+    await b.see((s) => s.flags.redCup && s.flags.blueCup)
+    assert.equal(b.state.events.filter((e) => e.type === 'seat' && e.both).length, 1)
+    await a.use('supper', (s) => s.notes.includes('supper'))
+    await b.see((s) => s.notes.includes('supper'))
+    assert.equal(b.state.notes.filter((id) => id === 'supper').length, 1)
+    assert.equal(a.state.players[a.id].track, 'main')
+    assert.equal(b.state.kills, 1)
+  },
+)

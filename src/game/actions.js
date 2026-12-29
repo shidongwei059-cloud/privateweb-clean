@@ -1,9 +1,18 @@
 import { asPoint, bearing, wrap, clamp, clear, dist, layouts, titles } from './world.js'
 import { names, locations, objective, unlocked } from './story.js'
+import { cups, feastActions, served, emptyCup, invitations, atTable } from './banquet.js'
+import { memoryGoal, memoryLabels, childHeight } from './memory.js'
 
 export const equipment = { ammo: '信号弹', med: '急救包', tape: '红色磁带' }
 export function available(s, p) {
-  if (!p || p.down || p.offline || p.hidden || s.status !== 'playing') return []
+  if (!p || p.down || p.offline || p.hidden || p.climbing !== undefined || s.status !== 'playing') return []
+  if (p.room === 'refuge') {
+    const { spot } = memoryGoal(s, p)
+    return [spot, 'exit'].map((key) => {
+      const pos = layouts.refuge.spots[key]
+      return { key, ...asPoint(pos), yaw: pos[3], label: memoryLabels[key], goal: key === spot }
+    })
+  }
   const room = p.room,
     f = s.flags,
     list = []
@@ -34,11 +43,40 @@ export function available(s, p) {
       o.door = true
       label = (o.locked ? '锁住的 ' : '进入 ') + key + ' · ' + titles[r]
     } else if (!challenge) {
+      if (room === 'wedding' && Object.hasOwn(cups, key) && f.wedding && !f[key] && s.notes.includes(cups[key]))
+        label = feastActions[key]
+      if (room === 'wedding' && key === emptyCup(s) && !atTable(s)) label = invitations[key].label
+      if (key === 'supper' && served(s)) label = '看看椅子上的两碗热面'
+      // After the paper figure is gone, the cloth lies flat under the
+      // left bowl. Let the player see the meal before looking beneath it.
+      if (key === 'omen' && room === 'wedding' && served(s)) {
+        if (!s.notes.includes('supper') || s.notes.includes('wedding-omen')) continue
+        o.y = 0.57
+      }
       if (key === 'clue') {
+        if (room === 'wedding' && served(s)) continue
         o.item = room === 'home' ? 'photo' : 'note'
         label = '查看' + names[room]
       }
-      if (key === 'omen') label = '调查' + names[room + '-omen']
+      if (key === 'omen')
+        label =
+          room === 'wedding' && served(s)
+            ? '揭开碗底的红盖头'
+            : room === 'office' && f.office && s.notes.includes('office-omen')
+              ? f.callback
+                ? '重听陈师傅的留言'
+                : '回拨零线'
+              : '调查' + names[room + '-omen']
+      if (key === 'panel')
+        label = !f.callback
+          ? '查看封死的检修板'
+          : !f.hatch
+            ? '撬开检修板'
+            : !f.remembered
+              ? '贴近传声管 · 回到那一夜'
+              : !f.answered
+                ? '敲击传声管'
+                : '回忆门外的声音'
       if (key === 'puzzle') {
         if (room !== 'zero' && f[room]) continue
         label = (room === 'zero' ? '接通' : '检查') + locations[room]
@@ -46,7 +84,7 @@ export function available(s, p) {
       if (key === 'cache') {
         const home = room === 'home'
         if (home ? f.fuse : f.gun) continue
-        label = home ? (f.home ? '取出备用保险芯' : '上锁的铁盒') : '取得信号枪'
+        label = home ? (f.home ? '用撬棍取出保险芯' : '上锁的铁盒') : '换装快冷信号枪 · 领取弹药'
         o.item = home ? 'box' : 'gun'
       }
       if ((key === 'valveA' || key === 'valveB') && !f[key])
@@ -65,6 +103,10 @@ export function available(s, p) {
 }
 
 export function inReach(p, o, slack = 0) {
+  // From behind the tall backrest only the steam is visible.
+  if (o.key === 'supper') return p.z >= o.z - 0.02 - slack && dist(p, o) <= 2.6 + slack && clear(p.room, p, o)
+  if (p.room === 'refuge' && o.key !== 'exit')
+    return dist(p, o) <= (o.key === 'window' ? 1.55 : 1.72) + slack && clear(p.room, p, o)
   return (
     dist(p, o) <= (o.door || o.key === 'lift' || o.key === 'exit' ? 1.96 : 2.19) + slack && clear(p.room, p, o)
   )
@@ -77,7 +119,7 @@ export function targeting(s, p, options = available(s, p)) {
     const distance = dist(p, o)
     if (!inReach(p, o)) continue
     const turn = Math.abs(wrap(bearing(p, o) - p.yaw))
-    const slope = Math.atan2(o.y - 1.56, distance)
+    const slope = Math.atan2(o.y - (p.room === 'refuge' ? childHeight : 1.56), distance)
     const entry = o.door && o.goal && distance < 1.4
     if (distance > 0.37 && turn > (entry ? 1.67 : 1.03 + clamp(1 - distance, 0, 0.45))) continue
     // A supply underfoot shouldn't keep the pickup prompt on screen while

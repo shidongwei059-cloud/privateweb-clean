@@ -5,8 +5,9 @@ import * as wedding from '../rooms/wedding.js'
 import * as archive from '../rooms/archive.js'
 import * as laundry from '../rooms/laundry.js'
 import * as zero from '../rooms/zero.js'
+import * as refuge from '../rooms/refuge.js'
 
-export const rooms = { home, office, ward, wedding, archive, laundry, zero }
+export const rooms = { home, office, ward, wedding, archive, laundry, zero, refuge }
 export const titles = {
   hall: '四楼外廊',
   home: '林家旧居',
@@ -16,6 +17,7 @@ export const titles = {
   archive: '档案室',
   laundry: '洗衣房',
   zero: '第零层',
+  refuge: '临时病房 · 1997',
 }
 export const chapters = ['雨夜归来', '旧居来电', '夜班记录', '白衣红妆', '零层回声', '最后的广播']
 export const floorRooms = ['home', 'office', 'ward', 'wedding', 'archive', 'laundry']

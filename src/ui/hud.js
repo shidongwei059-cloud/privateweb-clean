@@ -1,8 +1,9 @@
 import { icon, esc, glyph } from './icons.js'
 import { titles, clear, bearing, wrap, dist, layouts, locationName } from '../game/world.js'
 import { formatTime, objective } from '../game/story.js'
-import { facing } from '../game/actions.js'
+import { inSights, cooling, pryDuration, weaponName, swingCost } from '../game/equipment.js'
 import { createSignals } from './signals.js'
+import { climbDuration } from '../game/memory.js'
 
 const $ = (id) => document.getElementById(id)
 const number = (n) => String(n).padStart(2, '0')
@@ -38,15 +39,17 @@ export function createHUD(touch) {
     '<button data-cmd="heal" aria-label="使用急救包 H" id="heal">' +
     icon('med') +
     '<b id="meds"></b><kbd>H</kbd></button>' +
-    '<div id="ammo">' +
-    icon('ammo') +
-    '<b id="bullets"></b></div></div>' +
+    '<button type="button" id="ammo" data-cmd="swap"><span id="held"></span>' +
+    '<b id="bullets"></b>' +
+    (touch ? icon('swap') : '<kbd>Q</kbd>') +
+    '</button></div>' +
     '<div id="teamList"></div><div id="dots"></div><div id="signals"></div><div id="direction" hidden><i>⌃</i><span></span></div>' +
     '<div id="aim"><i></i><b></b></div><div id="threat" hidden></div>' +
     '<div id="context"><button data-cmd="use" type="button" id="interact">' +
     (touch ? icon('grab') : '<kbd>E</kbd>') +
-    '<span></span></button></div>' +
+    '<span></span></button><div id="prying" hidden><span></span><i></i></div></div>' +
     '<div id="tip"></div><div id="subtitles" aria-live="polite"></div><div id="fall" hidden></div>' +
+    '<div id="remember-year">一九九七年 七月十五日<small>泵房西侧　/　八岁的我</small></div><div id="crossing"></div>' +
     controls
   const root = $('game')
   const drawSignals = createSignals($('signals'))
@@ -57,7 +60,8 @@ export function createHUD(touch) {
     tipTimer = 0,
     lastTeam = '',
     lastStep = '',
-    lastRoom = ''
+    lastRoom = '',
+    lastWeapon = ''
   const mode = (key, val) => root.classList.toggle(key, !!val)
   const elem = (s) => $('hud').querySelector(s)
   const health = elem('#life i'),
@@ -68,7 +72,10 @@ export function createHUD(touch) {
   const compass = $('direction'),
     interactKey = $('interact')
   const use = elem('.use-btn'),
-    flash = elem('.torch-btn')
+    flash = elem('.torch-btn'),
+    fire = elem('.fire-btn'),
+    cycle = $('ammo'),
+    pry = $('prying')
   function caption(text, time = 3100) {
     clearTimeout(subTimer)
     txt('subtitles', text)
@@ -81,19 +88,21 @@ export function createHUD(touch) {
   }
   let excerpt
   function init(s, p, swapStick, sample = null) {
-    excerpt = sample
+    excerpt = sample?.story ? null : sample
     mode('cooperative', s.team)
     mode('timed', s.mode === 'challenge')
     toggle('challenge', s.mode === 'challenge')
-    lastTeam = lastRoom = lastStep = ''
+    lastTeam = lastRoom = lastStep = lastWeapon = ''
     caption('')
     tip('')
     if (s.time < 1.1)
       tip(
         touch
-          ? (swapStick ? '右侧移动，左侧环顾' : '左侧移动，右侧环顾') + ' · 点手掌调查'
-          : 'WASD 移动　鼠标环顾　E 调查　J 地图　Esc 暂停',
-        6200,
+          ? swapStick
+            ? '右移左看 · 右下换武器'
+            : '左移右看 · 左下换武器'
+          : 'WASD 移动　E 调查　Q 切换　空格 攻击　J 手册',
+        7000,
       )
   }
   function feedback(name) {
@@ -112,8 +121,15 @@ export function createHUD(touch) {
     el.classList.add(property)
   }
   function draw(s, p, available, target, project, prefs) {
-    const f = s.flags,
-      goal = objective(s, p)
+    const goal = objective(s, p)
+    const child = p.room === 'refuge'
+    const climbing = p.climbing !== undefined
+    mode('child', child)
+    mode('climbing', climbing)
+    toggle('remember-year', child && !climbing && s.time - p.entered < 4.4)
+    $('crossing').style.opacity = climbing
+      ? Math.min(1, Math.max(0, 1 - (climbDuration - 0.1 - (s.time - p.climbing)) / 0.6))
+      : 0
     // The sampler lets the player continue freely after each encounter.
     // Return to the real investigation objective after the opening prompt.
     if (
@@ -146,13 +162,40 @@ export function createHUD(touch) {
     mode('hiding', p.hidden)
     mode('lights-out', !p.torch)
     mode('injured', p.hp < 35)
-    mode('armed', f.gun)
-    mode('unarmed', !f.gun)
-    const loading = p.nextShot > s.time && f.gun
-    mode('reload', loading)
+    const prying = !!p.pryTarget
+    const bar = p.weapon === 'bar'
+    mode('armed', !child)
+    mode('bar', bar || prying)
+    mode('pry', prying)
+    mode('reload', cooling(s, p))
+    mode('dry', !bar && !p.ammo)
+    if (lastWeapon !== p.weapon) {
+      const switched = lastWeapon !== ''
+      lastWeapon = p.weapon
+      $('held').innerHTML = icon(lastWeapon)
+      const label = '切换至' + weaponName[bar ? 'gun' : 'bar'] + (touch ? '' : ' Q')
+      cycle.title = label
+      cycle.setAttribute('aria-label', label)
+      fire.title = bar ? '挥动撬棍' : '发射信号弹'
+      fire.setAttribute('aria-label', fire.title)
+      fire.innerHTML = icon(bar ? 'bar' : 'shot')
+      if (!bar && switched && prefs.motion) {
+        $('pistol').classList.remove('recoil')
+        $('pistol').animate([{ transform: 'translateY(45%) rotate(-21deg)' }, { transform: 'none' }], {
+          duration: 245,
+          easing: 'ease-out',
+        })
+      }
+    }
+    toggle('prying', prying)
+    if (prying) {
+      pry.firstElementChild.textContent = p.pryTarget === 'panel' ? '撬开检修板' : '撬开床尾铁盒'
+      pry.lastElementChild.style.transform =
+        'scaleX(' + Math.min(1, Math.max(0, (s.time - p.lastPry) / pryDuration)) + ')'
+    }
     txt('hp', p.hp)
     txt('meds', p.meds)
-    txt('bullets', number(p.ammo))
+    txt('bullets', bar ? '撬棍' : number(p.ammo))
     health.style.transform = 'scaleX(' + p.hp / 100 + ')'
     energy.style.transform = 'scaleX(' + p.stamina / 100 + ')'
     $('heal').classList.toggle('urgent', p.hp <= 60 && p.meds > 0)
@@ -224,7 +267,7 @@ export function createHUD(touch) {
         toggle('direction', true)
       }
     }
-    const canUse = !!target || p.hidden
+    const canUse = !prying && (!!target || p.hidden)
     use.classList.toggle('available', canUse)
     interactKey.hidden = !canUse
     if (canUse) hint.textContent = p.hidden ? '离开藏身处' : target.label
@@ -244,14 +287,31 @@ export function createHUD(touch) {
             : '用手电持续照住红衣'
           : foe.searching
             ? '它在找你 · 保持安静'
-            : f.gun && p.ammo
-              ? touch
-                ? '对准后按准星发射'
-                : '对准后按左键发射'
-              : '快跑 · 寻找藏身处',
+            : bar
+              ? p.stamina < swingCost
+                ? '体力不足 · 拉开距离'
+                : inSights(p, foe)
+                  ? '现在挥击'
+                  : '靠近后挥击'
+              : p.ammo
+                ? touch
+                  ? '对准后按准星发射'
+                  : '对准后按左键发射'
+                : touch
+                  ? '点武器 · 换撬棍'
+                  : '按 Q 换撬棍',
       )
-      $('aim').classList.toggle('on-target', facing(p, foe, 0.139))
-    } else $('aim').classList.remove('on-target')
+    }
+    $('aim').classList.toggle(
+      'on-target',
+      !p.hidden &&
+        !p.down &&
+        !prying &&
+        s.enemies.some(
+          (e) =>
+            e.room === p.room && !e.dead && e.born <= s.time && (!bar || e.type !== 'bride') && inSights(p, e),
+        ),
+    )
     return warn ? clampDanger(dist(p, foe)) : 0
   }
   function clampDanger(d) {

@@ -7,6 +7,8 @@ const actions = new Set([
   'use',
   'solve',
   'fire',
+  'swap',
+  'track',
   'torch',
   'heal',
   'ping',
@@ -15,7 +17,6 @@ const actions = new Set([
   'focus',
   'escape',
   'revive',
-  'swap',
 ])
 const framesPerSecond = 30
 const isObject = (o) => o !== null && typeof o === 'object' && !Array.isArray(o)
@@ -50,7 +51,15 @@ function asAction(o) {
 }
 
 function canMove(player, room) {
-  return player && player.room === room && !player.down && !player.hidden && !player.offline
+  return (
+    player &&
+    player.room === room &&
+    !player.down &&
+    !player.hidden &&
+    !player.offline &&
+    player.climbing === undefined &&
+    !player.pryTarget
+  )
 }
 
 // Run immediately after each simulation update, including discrete actions.
@@ -192,7 +201,11 @@ export function attachRooms(httpServer, options = {}) {
     try {
       if (voluntary) return remove(room, p)
       p.expires = performance.now() + graceMs
-      if (room.state?.players[p.id]) room.state.players[p.id].offline = true
+      if (room.state?.players[p.id]) {
+        room.state.players[p.id].offline = true
+        delete room.state.players[p.id].pryTarget
+        delete room.state.players[p.id].climbing
+      }
       if (room.phase === 'ended' && room.host === p.id) chooseHost(room)
       lobby(room)
       if (room.state) snapshot(room, true)

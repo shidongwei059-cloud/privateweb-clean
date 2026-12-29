@@ -1,6 +1,8 @@
 import { createGame, rules, VERSION } from './engine.js'
 import { floorRooms, layouts, free } from './world.js'
-import { names, unlocked } from './story.js'
+import { names, tracks, unlocked } from './story.js'
+import { cups, served, invited } from './banquet.js'
+import { restoreGear, weapons } from './equipment.js'
 
 const type = 'floor-zero/solo-story'
 export const maxSaveSize = 320 * 1024
@@ -13,6 +15,14 @@ const flags = new Set([
   'down',
   'valveA',
   'valveB',
+  'callback',
+  'hatch',
+  'bottle',
+  'flower',
+  'petal',
+  'remembered',
+  'answered',
+  ...Object.keys(cups),
   ...[
     'ring',
     'television',
@@ -34,6 +44,8 @@ const snapshotKeys = [
   'stamina',
   'hp',
   'ammo',
+  'weapon',
+  'track',
   'meds',
   'torch',
   'picked',
@@ -73,6 +85,7 @@ export function serializeCase(game) {
     flags: active(game.flags),
     seen: active(game.seen),
     notes: game.notes,
+    revisited: game.revisited || undefined,
     videoFrame: game.videoFrame,
     player: Object.fromEntries(snapshotKeys.map((k) => [k, p[k]])),
     nextThreat: game.nextThreat,
@@ -98,27 +111,49 @@ export function deserializeCase(text) {
   game.hits = v.hits
   game.progress = v.progress
   game.notes = list(v.notes, new Set(Object.keys(names)))
+  if (v.revisited === true) game.revisited = true
   game.flags = switches(v.flags, flags)
   game.seen = switches(v.seen, new Set(Object.keys(layouts)))
   const f = game.flags
   valid(game.seen.hall && game.notes.includes('intro'))
   valid(!f.fuse || f.home)
   valid(!(f.gun || f.office) || f.fuse)
+  for (const [cup, slip] of Object.entries(cups)) valid(!f[cup] || (f.wedding && game.notes.includes(slip)))
+  valid(!game.notes.includes('supper') || served(game))
+  valid(!game.notes.includes('blueSlip') || game.kills > 0)
   valid(!f.down || (f.ward && f.wedding))
   valid(!(f.valveA || f.valveB) || f.down)
+  valid(
+    !f.callback || (f.office && ['office-omen', 'board', 'callback'].every((id) => game.notes.includes(id))),
+  )
+  valid(!f.hatch || (f.down && f.callback && game.notes.includes('hatch')))
+  valid(!game.seen.refuge || f.hatch)
+  valid(!f.bottle || (game.seen.refuge && game.notes.includes('bottle')))
+  valid(!f.flower || (f.bottle && game.notes.includes('flower')))
+  valid(!f.petal || (f.flower && game.notes.includes('petal')))
+  valid(!f.remembered || (f.petal && game.notes.includes('passage')))
+  valid(!f.answered || (f.remembered && game.notes.includes('reply')))
   for (const r of floorRooms) {
     if (f[r]) valid(game.notes.includes(r) && unlocked(game, r) && game.seen[r])
   }
   valid(typeof q?.room === 'string' && Object.hasOwn(layouts, q.room) && game.seen[q.room])
-  valid(q.room === 'hall' || (q.room === 'zero' ? f.down : unlocked(game, q.room)))
+  valid(
+    q.room === 'hall' || (q.room === 'zero' ? f.down : q.room === 'refuge' ? f.hatch : unlocked(game, q.room)),
+  )
   valid(Number.isFinite(q.x) && Number.isFinite(q.z) && free(q.room, q.x, q.z, 0.203))
   valid(within(q.yaw, -Math.PI, Math.PI) && within(q.pitch, -1.42, 1.4) && within(q.stamina, 0, 100))
   valid(counter(q.hp, 100) && q.hp > 0 && counter(q.ammo, 14) && counter(q.meds, 4))
   valid(typeof q.torch === 'boolean' && within(q.entered, 0, game.time))
+  valid(q.weapon === undefined || weapons.includes(q.weapon))
+  valid(q.track === undefined || tracks.includes(q.track))
+  valid(q.track !== 'banquet' || invited(game))
   const possibilities = new Set(
     Object.entries(game.loot).flatMap(([room, sites]) => Object.keys(sites).map((k) => room + k)),
   )
   for (const k of snapshotKeys) p[k] = k === 'picked' ? list(q.picked, possibilities) : q[k]
+  restoreGear(game, p)
+  p.track ??= 'main'
+  if (!game.notes.includes('parcel')) game.notes.splice(1, 0, 'parcel')
   if (v.videoFrame !== undefined) {
     valid(typeof v.videoFrame === 'string' && /^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(v.videoFrame))
     game.videoFrame = v.videoFrame

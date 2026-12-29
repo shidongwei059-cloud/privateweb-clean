@@ -11,6 +11,7 @@ const spaces = {
   laundry: [0.29, 293, 0.102, 79, 0.014, 0.99, 2860, ['valve', 'drip', 'lights']],
   archive: [0.18, 871, 0.041, 50, 0.009, 0.36, 875, ['paper', 'radio', 'tick']],
   zero: [0.11, 122, 0.174, 59, 0.019, 1.53, 3090, ['drip', 'knock', 'surge']],
+  refuge: [0.53, 173, 0.127, 70, 0.012, 1.17, 1120, ['drip', 'curtain', 'knock']],
 }
 const random = (lo, hi) => lo + Math.random() * (hi - lo)
 const clamp = (x, lo = 0, hi = 1) => (Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : lo)
@@ -19,6 +20,7 @@ const threatCues = new Set(['monster', 'bride', 'lunge', 'omen', 'repel'])
 
 // Grating and threshold dimensions follow the floor geometry in src/rooms.
 function surface(room, { x = 0, z = 0 } = {}) {
+  if (room === 'refuge') return 'water'
   if (room === 'zero') {
     if (Math.abs(Math.abs(x) - 2.239) < 0.186 && z > -12.52) return 'grate'
     return 'water'
@@ -704,6 +706,73 @@ export function createAudio(spatialCue) {
       case 'wrong':
         sweep(dest, t, 116, 98, 0.081, 0.013, 0.29, 'sawtooth')
         burst(dest, t, 388, 1.42, 0.389, 0.014, 0.296)
+        break
+      case 'swap':
+        burst(dest, t, 218, 0.7, 0.37, 0.06, 0.28, 915)
+        latch(dest, t + 0.132, 0.42)
+        break
+      case 'graphite':
+        burst(dest, t, 2570, 1.45, 0.21, 0.009, 0.109, 3641)
+        burst(dest, t + 0.01, 870, 0.6, 0.23, 0.015, 0.084, 2231)
+        break
+      case 'stamp':
+        impact(dest, t, 119, 1.08)
+        burst(dest, t, 232, 0.68, 0.5, 0.01, 0.135, 1387)
+        paper(dest, t + 0.2)
+        break
+      case 'dry':
+        latch(dest, t, 0.78)
+        break
+      case 'swing':
+      case 'blow':
+        burst(dest, t, 175, 0.66, 1.16, 0.11, 0.37, 731)
+        burst(dest, t + 0.04, 1498, 1.04, 0.31, 0.089, 0.24, 561)
+        if (name === 'blow') {
+          impact(dest, t + 0.146, 156, 1.72)
+          sweep(dest, t + 0.15, 1151, 1082, 0.067, 0.002, 0.35)
+          burst(dest, t + 0.18, 621, 0.88, 0.54, 0.03, 0.33, 152)
+        }
+        break
+      case 'pry':
+        latch(dest, t + 0.09, 0.75)
+        scrape(dest, t + 0.175, 0.41, 1.57)
+        sweep(dest, t + 0.27, 524, 847, 0.033, 0.044, 0.33, 'triangle')
+        impact(dest, t + 0.564, 185, 1.06)
+        latch(dest, t + 0.628, 1)
+        sweep(dest, t + 0.57, 1072, 1057, 0.064, 0.001, 0.41)
+        break
+      case 'porcelain':
+        // A cup on a lacquered table, then the lighter click of chopsticks.
+        for (const [dt, level] of [
+          [0, 0.14],
+          [0.095, 0.032],
+          [0.49, 0.07],
+          [0.68, 0.044],
+        ]) {
+          burst(dest, t + dt, 810, 1.7, level * 2, 0.002, 0.085, 412)
+          sweep(dest, t + dt, 1734, 1726, level * 0.46, 0.001, 0.33)
+          sweep(dest, t + dt, 2901, 2894, level * 0.2, 0.002, 0.18)
+        }
+        break
+      case 'bottle':
+        sweep(dest, t, 787, 753, 0.067, 0.004, 0.43)
+        sweep(dest, t + 0.086, 1423, 1416, 0.039, 0.001, 0.26)
+        burst(dest, t, 781, 2, 0.32, 0.014, 0.49, 120)
+        break
+      case 'crossing':
+        burst(dest, t, 309, 0.67, 0.94, 0.14, 1.24, 74)
+        burst(dest, t + 0.23, 392, 0.71, 0.67, 0.04, 1.5, 2400)
+        impact(dest, t + 0.17, 94, 0.8)
+        break
+      case 'tube':
+      case 'answer':
+        for (const time of name === 'answer' ? [0.19, 0.55, 1.27] : [0]) {
+          const at = t + time
+          knock(dest, at, 0.92)
+          sweep(dest, at, 717, 705, 0.093, 0.002, 0.26)
+          sweep(dest, at + 0.012, 1583, 1581, 0.025, 0.002, 0.28)
+          impact(dest, at + 0.075, 287, 0.4)
+        }
         break
       case 'shot':
         // Muzzle crack, low pressure front, casing and long concrete slapback.

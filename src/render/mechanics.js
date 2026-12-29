@@ -137,6 +137,13 @@ export function mechanisms(id, geometry, joints, u) {
         break
       }
       case 'wedding': {
+        const seated = s.flags.blueCup && s.flags.redCup
+        // The player's back is to the chairs as the signatures are laid
+        // down. Keep the original batch order and the baked room UVs.
+        move('paperBride', y, seated ? -4 : 0)
+        const heat = seated ? (motion ? smoothstep(s.time - (s.feastAt ?? -3), 0, 1.8) : 1) : 0
+        lights[4].copy(warm[4]).multiplyScalar(1 + heat * 0.47)
+        lights[4].z *= 1 - 0.24 * heat
         const wicks = u.wicks.value
         for (let i = 0; i < 3; i++) {
           const value = s.mode === 'challenge' ? 1 : smoothstep(age, 0.23 * i, 0.23 * i + 0.24)

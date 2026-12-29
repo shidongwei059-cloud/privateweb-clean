@@ -1,6 +1,7 @@
 import { VERSION, rules } from './engine.js'
 import { layouts, floorRooms, clamp, free } from './world.js'
-import { names } from './story.js'
+import { names, tracks } from './story.js'
+import { restoreGear } from './equipment.js'
 
 const root = import.meta.env?.MODE === 'encounters' ? 'floor-zero/encounters/' : 'floor-zero/v1/'
 const volatile = new Set()
@@ -94,6 +95,7 @@ export function saved() {
     return null
   const p = v.players[1],
     c = v.case
+  if (v.loot.refuge === undefined && typeof v.loot === 'object') v.loot.refuge = {}
   if (typeof v.videoFrame !== 'string' || !/^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(v.videoFrame))
     delete v.videoFrame
   if (
@@ -124,6 +126,10 @@ export function saved() {
     !/^[01]{5}$/.test(c.board)
   )
     return null
+  restoreGear(v, p)
+  delete p.climbing
+  if (!tracks.includes(p.track)) p.track = 'main'
+  if (!v.notes.includes('parcel')) v.notes.splice(1, 0, 'parcel')
   return v
 }
 // Checkpoints preserve completed objectives and the avatar's position. Hostile
@@ -147,6 +153,11 @@ export function checkpoint(s) {
         interact: 0,
         lastHit: -7,
         lastFire: -5,
+        lastSwap: -10,
+        lastSwing: -10,
+        lastPry: -10,
+        pryTarget: undefined,
+        climbing: undefined,
       },
     },
     savedAt: Date.now(),
@@ -163,7 +174,11 @@ export function record(s) {
     book.recent = recent.slice(-7).concat(result)
   }
   if (s.mode === 'story' && !s.team) write('journey', null)
+  if (s.mode === 'story' && s.ending === 'witness' && s.flags?.redCup && s.flags?.blueCup) book.meal = true
   if (!book.endings.includes(s.ending)) book.endings.push(s.ending)
+  // A return to the console can register a new ending. It remains one
+  // completed investigation, even when the player listens to every outcome.
+  if (s.revisited && !s.team && s.mode === 'story') return write('records', book)
   const track = s.mode + '-' + s.difficulty + (s.team ? '-team' : '')
   if (!book.times[track] || book.times[track] > s.time) book.times[track] = s.time
   book.victories++
@@ -174,6 +189,14 @@ export function recollections() {
   return b?.times && typeof b.times === 'object' && Array.isArray(b.endings) && Number.isInteger(b.victories)
     ? b
     : { endings: [], times: {}, victories: 0 }
+}
+// The signed dispatch belongs to the local archive. Reopening it must not
+// change a live co-op room, the campaign checkpoint or the number of wins.
+export function signDispatch() {
+  const book = recollections()
+  if (!book.endings.includes('witness')) return false
+  book.dispatch = true
+  return write('records', book)
 }
 export function preferences() {
   const prefs = read('preferences', {})

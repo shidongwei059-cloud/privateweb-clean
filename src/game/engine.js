@@ -15,7 +15,21 @@ import {
   locationName,
 } from './world.js'
 import { available, inReach, facing } from './actions.js'
-import { buildCase, pick, random, answer, names, locations, hasTrue } from './story.js'
+import {
+  buildCase,
+  pick,
+  random,
+  answer,
+  names,
+  locations,
+  hasTrue,
+  witnessed,
+  tracks,
+  tapeClips,
+} from './story.js'
+import { attack, swap, loadout, startingRounds, pryDuration } from './equipment.js'
+import { cups, quiet, served, invited, emptyCup, invitations, atTable } from './banquet.js'
+import { chamberExit, climbDuration, memorySteps } from './memory.js'
 
 export const VERSION = 3
 export const rules = {
@@ -36,6 +50,13 @@ function event(s, type, data = {}) {
 function notice(s, p, text) {
   event(s, 'notice', { id: p.id, text })
 }
+// Record combat finds without opening a reading panel mid-attack.
+function recoverSlip(s, key) {
+  if (s.mode !== 'story' || s.notes.includes(key)) return
+  s.notes.push(key)
+  s.progress++
+  event(s, 'slip', { key })
+}
 function mark(s, p, id) {
   const first = !s.notes.includes(id)
   if (first) {
@@ -51,7 +72,9 @@ function complete(s, ending) {
   s.score = Math.max(
     0,
     Math.floor(
-      (s.mode === 'story' ? 1200 + Number(ending === 'dawn') * 500 : 1000 + s.remaining * 4) +
+      (s.mode === 'story'
+        ? 1200 + (ending === 'witness' ? 900 : ending === 'dawn' ? 500 : 0)
+        : 1000 + s.remaining * 4) +
         s.kills * 45 +
         s.notes.length * 15 -
         s.hits * 10,
@@ -96,7 +119,7 @@ export function createGame({
     kills: 0,
     hits: 0,
     flags: ch ? { gun: true, office: true } : {},
-    notes: ch ? [] : ['intro'],
+    notes: ch ? [] : ['intro', 'parcel'],
     seen: { hall: true },
     enemies: [],
     nextThreat: ch ? 10 : Infinity,
@@ -123,7 +146,8 @@ export function createGame({
       hp: 100,
       stamina: 100,
       meds: cfg.meds,
-      ammo: ch ? cfg.ammo : 0,
+      ...loadout(ch ? cfg.ammo : startingRounds[s.difficulty]),
+      track: 'main',
       torch: true,
       down: false,
       hidden: false,
@@ -155,7 +179,7 @@ export function move(p, controller, dt) {
   if (strength > 0.015) {
     const c = Math.cos(p.yaw),
       b = Math.sin(p.yaw)
-    const v = (running ? 3.67 : 1.97) / Math.max(1, strength)
+    const v = (p.room === 'refuge' ? (running ? 1.92 : 1.27) : running ? 3.67 : 1.97) / Math.max(1, strength)
     const x = p.x,
       z = p.z
     slide(p, (c * vx + b * vz) * v * dt, (-b * vx + c * vz) * v * dt)
@@ -172,6 +196,7 @@ function jump(s, p, room) {
     room !== 'zero' &&
     from !== 'zero' &&
     room !== 'home' &&
+    !quiet(s, room) &&
     nearBy(s, p).find(
       (e) =>
         e.type === 'bride' &&
@@ -194,6 +219,9 @@ function jump(s, p, room) {
       p.yaw = z < -8 ? 2.91 : 0.195
     }
     p.pitch = -0.14
+  } else if (room === 'zero' && from === 'refuge') {
+    ;[p.x, p.z, p.yaw, p.pitch] = chamberExit
+    s.nextThreat = Math.max(s.nextThreat, s.time + 6)
   } else {
     ;[p.x, p.z, p.yaw, p.pitch] = dest.spawn
   }
@@ -207,6 +235,7 @@ function jump(s, p, room) {
   const fresh = !s.seen[room]
   s.seen[room] = true
   event(s, 'door', { id: p.id, from, room, text: locationName(s, room) })
+  if (room === 'refuge' && fresh) s.floodAt = s.time
   if (room === 'home') s.flags.enterHome = true
   // Five lights for the five missing names. This is a shared sight line
   // from 404, before the fuse can bring the stairwell back to life.
@@ -244,16 +273,21 @@ function jump(s, p, room) {
   }
 }
 
-function spawn(s, type, p, wait = 1.3) {
-  if (!p || nearBy(s, p).length >= (s.difficulty === 'nightmare' || p.room === 'zero' ? 2 : 1)) return false
+function spawn(s, type, p, wait = 1.3, anchor = null) {
+  if (
+    !p ||
+    quiet(s, p.room) ||
+    nearBy(s, p).length >= (s.difficulty === 'nightmare' || p.room === 'zero' ? 2 : 1)
+  )
+    return false
   const room = p.room
   const start = { x: p.x, z: p.z }
   const nav = navigation(room)
   const others = getList(s, room)
-  let candidate,
+  let candidate = anchor,
     score = -Infinity
   const center = nav.near(p)
-  for (let i = 0; i < 52; i++) {
+  for (let i = 0; !anchor && i < 52; i++) {
     const n = pick(s, nav.pool)
     const d = dist(n, start)
     if (d < 3.25 || others.some((o) => dist(o, n) < 2.8) || nearBy(s, p).some((e) => dist(e, n) < 2.3)) continue
@@ -289,6 +323,20 @@ function spawn(s, type, p, wait = 1.3) {
   event(s, 'monster', { room, key: type, who: e.id })
   return true
 }
+
+// The silhouette visible from the first frame stands at the far end of the
+// gallery. A shot can hit it before it takes its first step. The initial
+// investigation never starts a patrol inside 404.
+function wakeWatchman(s, p, shot = false) {
+  if (s.mode !== 'story' || s.flags.office || s.flags.evisitor || p.room !== 'hall' || nearBy(s, p).length)
+    return
+  const start = { x: 0, z: -16.94 }
+  if (getList(s, 'hall').some((a) => dist(a, start) < 3)) return
+  if (spawn(s, 'drowned', p, shot ? 0 : 0.48, start)) {
+    s.flags.evisitor = true
+    event(s, 'watchman', { room: 'hall', id: p.id })
+  }
+}
 function echo(s, p, key) {
   s.echo = { room: p.room, key, start: s.time, who: p.id, x: p.x, z: p.z, yaw: p.yaw }
   s.lastEvent = key
@@ -303,7 +351,13 @@ function pickup(s, p, o) {
   if (o.item === 'tape') {
     delete s.loot[p.room][o.key]
     s.tapes++
-    event(s, 'pickup', { id: p.id, text: '磁带回收　' + s.tapes + ' / 5', shared: true })
+    event(s, 'pickup', {
+      id: p.id,
+      text: '磁带回收　' + s.tapes + ' / 5',
+      shared: true,
+      clip: tapeClips[s.tapes - 1],
+      voice: 'tape' + s.tapes,
+    })
     s.nextThreat = Math.min(s.nextThreat, s.time + 3.1)
   } else {
     const med = o.item === 'med',
@@ -325,7 +379,7 @@ function award(s, p, id) {
     room: id,
     id: p.id,
     text: {
-      home: '挂钟响了 · 卧室铁盒已开',
+      home: '挂钟响了 · 铁盒的锁舌松了',
       office: '供电恢复 · 防火锁解除',
       ward: '取得左半张工牌',
       wedding: '取得右半张工牌',
@@ -350,14 +404,46 @@ function resolve(s, p, o, action) {
     key = o.key,
     f = s.flags,
     ch = s.mode === 'challenge'
+  if (r === 'refuge') {
+    if (action.type !== 'use') return
+    if (key === 'exit') return jump(s, p, 'zero')
+    if (key === 'window') {
+      p.speed = 0
+      p.climbing = s.time
+      event(s, 'climb', { id: p.id, room: r })
+    } else if (memorySteps.includes(key) && !f[key]) {
+      f[key] = true
+      s[key + 'At'] = s.time
+      s.notes.push(key)
+      s.progress++
+      event(s, 'remember', { id: p.id, key, room: r })
+    }
+    return
+  }
   if (action.type === 'solve') {
+    if (ch) return
+    if (key === 'omen' && r === 'office' && f.office && !f.callback && s.notes.includes('office-omen')) {
+      if (!s.notes.includes('board')) return notice(s, p, '分机号还缺三位 · 先去外廊查看寻人启事')
+      if (action.value !== answer(s, 'callback')) return event(s, 'wrong', { id: p.id, key: 'callback' })
+      f.callback = true
+      mark(s, p, 'callback')
+      return
+    }
+    if (key === 'panel' && r === 'zero' && f.hatch && f.remembered && !f.answered) {
+      if (action.value !== answer(s, 'reply')) return event(s, 'wrong', { id: p.id, key: 'reply' })
+      f.answered = true
+      event(s, 'answer', { id: p.id, room: r })
+      mark(s, p, 'reply')
+      return
+    }
     if (key !== 'puzzle' || ch || r === 'zero' || f[r] || !s.notes.includes(r)) return
     if (String(action.value) === answer(s, r)) award(s, p, r)
     else event(s, 'wrong', { id: p.id, key: r })
     return
   }
   if (action.type === 'choose') {
-    if (r !== 'zero' || key !== 'puzzle' || !f.valveA || !f.valveB) return
+    if (ch || r !== 'zero' || key !== 'puzzle' || !f.valveA || !f.valveB) return
+    if (action.value === 'witness' && witnessed(s)) complete(s, 'witness')
     if (action.value === 'dawn' && hasTrue(s)) complete(s, 'dawn')
     if (action.value === 'loop') complete(s, 'loop')
     return
@@ -398,6 +484,31 @@ function resolve(s, p, o, action) {
     return
   }
   if (ch) return
+  if (r === 'wedding' && Object.hasOwn(cups, key)) {
+    if (key === emptyCup(s) && !atTable(s)) {
+      if (spawn(s, invitations[key].type, p, 2.4)) event(s, 'beckon', { id: p.id, room: r, key })
+      else notice(s, p, '杯子没响 · 稍等片刻，再敲一次')
+      return
+    }
+    if (!f.wedding || f[key] || !s.notes.includes(cups[key])) return
+    f[key] = true
+    s.progress++
+    const both = served(s)
+    if (both) {
+      // A permanent refuge for this investigation. Retiring the pursuers
+      // does not count as a kill or create another pair of paper slips.
+      s.feastAt = s.time
+      for (const e of nearBy(s, p)) {
+        e.dead = s.time || 0.001
+        e.strike = 0
+        delete e.rush
+      }
+      if (s.echo?.room === r) s.echo = null
+    }
+    event(s, 'seat', { id: p.id, room: r, key, both })
+    return
+  }
+  if (r === 'wedding' && key === 'supper' && served(s)) return mark(s, p, 'supper')
   if (key === 'board') return mark(s, p, 'board')
   if (key === 'entry') return notice(s, p, '铁门已被焊死 · 只有 401 那头还有电梯')
   if (key === 'clue') {
@@ -407,17 +518,29 @@ function resolve(s, p, o, action) {
     return
   }
   if (key === 'omen') {
+    if (r === 'office' && f.office && s.notes.includes('office-omen')) {
+      if (f.callback) return mark(s, p, 'callback')
+      return event(s, 'callback', { id: p.id })
+    }
     special(s, p, r + '-omen')
     mark(s, p, r + '-omen')
     return
   }
+  if (key === 'panel' && r === 'zero') {
+    if (!f.callback) return notice(s, p, '检修盖上刻着一行小字 · 回值班室，拨零线')
+    if (!f.hatch) return startPry(s, p, key)
+    if (!f.remembered) return jump(s, p, 'refuge')
+    if (!f.answered) return event(s, 'reply', { id: p.id })
+    return mark(s, p, 'reply')
+  }
   if (key === 'cache') {
     if (r === 'home') {
       if (!f.home) return notice(s, p, '盒盖卡住了 · 墙上的挂钟里藏着机关')
-      f.fuse = true
+      return startPry(s, p, key)
     } else {
       f.gun = true
       for (const a of Object.values(s.players)) a.ammo = Math.min(14, a.ammo + rules[s.difficulty].ammo)
+      event(s, 'pickup', { id: p.id, text: '换上快冷信号枪 · 补齐备用弹药', shared: true })
     }
     mark(s, p, r + '-cache')
     return
@@ -442,29 +565,27 @@ function resolve(s, p, o, action) {
     }
   }
 }
-function fire(s, p) {
-  if (!s.flags.gun) return notice(s, p, '先去值班室拿信号枪')
-  if (p.nextShot > s.time) return
-  if (!p.ammo) return notice(s, p, '信号弹耗尽 · 寻找红色弹药盒')
-  p.ammo--
-  p.lastFire = s.time
-  p.nextShot = s.time + 1.28
-  if (s.nextThreat > s.time + 6 && s.nextThreat < 1e6) s.nextThreat -= 2.1
-  const target = nearBy(s, p)
-    .filter((e) => facing(p, e, 0.139) && dist(p, e) < 15 && e.born < s.time)
-    .sort((a, b) => dist(p, a) - dist(p, b))[0]
-  if (target) {
-    target.hit = s.time
-    target.strike = 0
-    if (target.type === 'drowned') {
-      target.dead = s.time || 0.001
-      s.kills++
-    } else {
-      target.stun = s.time + 4.4
-      target.light = 0.52
-    }
-  }
-  event(s, 'shot', { id: p.id, room: p.room, target: target?.id || 0, key: target?.type })
+// The room is shared, the animation belongs to whoever is holding the bar.
+// Keep a timed action inside the simulation so it pauses, aborts on a down,
+// and can never pay out twice when two people reach the same box together.
+function startPry(s, p, key) {
+  const busy = Object.values(s.players).some(
+    (a) => a.room === p.room && a.pryTarget === key && !a.down && !a.offline,
+  )
+  if (busy) return notice(s, p, '同伴正在撬开它')
+  p.lastPry = s.time
+  p.pryTarget = key
+  p.interact = s.time + pryDuration
+  event(s, 'pry', { id: p.id, room: p.room, key })
+}
+function finishPry(s, p) {
+  const key = p.pryTarget
+  delete p.pryTarget
+  const box = key === 'cache' && p.room === 'home' && s.flags.home && !s.flags.fuse
+  const hatch = key === 'panel' && p.room === 'zero' && s.flags.callback && !s.flags.hatch
+  if (p.down || p.offline || p.hidden || (!box && !hatch)) return
+  s.flags[box ? 'fuse' : 'hatch'] = true
+  mark(s, p, box ? 'home-cache' : 'hatch')
 }
 export function act(s, id, action) {
   const p = s.players[id]
@@ -480,7 +601,15 @@ export function act(s, id, action) {
     })
     return
   }
-  if (p.down) return
+  if (p.down || p.climbing !== undefined) return
+  if (action.type === 'track' && s.mode === 'story' && tracks.includes(action.value)) {
+    if (action.value === 'banquet' && !invited(s)) return
+    p.track = action.value
+    event(s, 'track', { id: p.id, key: p.track })
+    return
+  }
+  if (p.pryTarget) return
+  if (p.room === 'refuge' && action.type !== 'use') return
   if (p.hidden) {
     if (action.type === 'use' || action.type === 'escape') {
       p.hidden = false
@@ -494,7 +623,19 @@ export function act(s, id, action) {
     event(s, 'torch', { id: p.id })
     return
   }
-  if (action.type === 'fire') return fire(s, p)
+  if (action.type === 'swap') {
+    const weapon = swap(s, p, action.value)
+    if (weapon) event(s, 'swap', { id: p.id, room: p.room, key: weapon })
+    return
+  }
+  if (action.type === 'fire') {
+    if (p.weapon === 'gun' && p.ammo > 0 && p.nextShot <= s.time && s.time - p.lastSwing >= 0.48)
+      wakeWatchman(s, p, true)
+    const actionResult = attack(s, p)
+    if (actionResult?.killed && actionResult.key === 'drowned') recoverSlip(s, 'blueSlip')
+    if (actionResult) event(s, actionResult.type, { id: p.id, ...actionResult })
+    return
+  }
   if (action.type === 'heal') {
     if (!p.meds || p.hp === 100) return notice(s, p, p.meds ? '体力充足，无需包扎' : '没有急救包了')
     p.meds--
@@ -502,7 +643,8 @@ export function act(s, id, action) {
     event(s, 'heal', { id: p.id, text: '已包扎　生命 ' + p.hp })
     return
   }
-  if (!['use', 'solve', 'choose'].includes(action.type) || p.interact > s.time) return
+  if (!['use', 'solve', 'choose'].includes(action.type) || (action.type === 'use' && p.interact > s.time))
+    return
   const o = available(s, p).find((v) => v.key === action.target)
   if (!o || !inReach(p, o, s.team ? 0.24 : 0.04)) return notice(s, p, '请靠近或重新对准目标')
   // Throttle repeated keypresses, not a distinct code submitted from the paused UI.
@@ -518,6 +660,7 @@ function strike(s, p, e) {
   p.invincible = s.time + 1.5
   e.cool = s.time + 1.77
   if (!p.hp) {
+    delete p.pryTarget
     p.down = true
     p.speed = 0
     event(s, 'down', { id: p.id, room: p.room, text: p.name + ' 倒下了 · ' + locationName(s, p.room) })
@@ -564,7 +707,13 @@ function chase(s, e, dt, cfg) {
   // someone does not immediately erase their last known position.
   const p = people
     .filter((a) => {
-      if (ghost || a.speed > 2.55 || s.time - a.lastFire < 3.2) return true
+      if (
+        ghost ||
+        a.speed > 2.55 ||
+        s.time - a.lastFire < 3.2 ||
+        (s.time - a.lastSwing < 1 && dist(a, e) < 5.1)
+      )
+        return true
       const d = dist(e, a)
       if (d < 1.72 || (a.speed > 0.18 && d < (s.difficulty === 'nightmare' ? 5 : 3.55))) return true
       return a.torch && (d < 5.75 || clear(e.room, e, a))
@@ -586,6 +735,7 @@ function chase(s, e, dt, cfg) {
     e.light = clamp(e.light + (lit ? dt * 0.81 : -dt * 0.19), 0, 1)
     if (e.light >= 1) {
       e.dead = s.time
+      recoverSlip(s, 'redSlip')
       event(s, 'repel', { room: e.room, who: e.id })
       return
     }
@@ -664,8 +814,21 @@ function chase(s, e, dt, cfg) {
   e.speed = Math.hypot(e.x - x, e.z - z) / dt
 }
 function director(s, living, cfg, dt) {
-  const visible = living.filter((p) => !p.hidden)
+  const visible = living.filter((p) => !p.hidden && p.room !== 'refuge' && !quiet(s, p.room))
   if (!visible.length) return
+  if (s.mode === 'story' && !s.flags.evisitor && !s.flags.office) {
+    const caller = visible.find(
+      (p) =>
+        p.room === 'hall' &&
+        (p.z < -5.1 ||
+          (!s.flags.enterHome &&
+            s.difficulty !== 'calm' &&
+            s.time > (s.difficulty === 'nightmare' ? 3 : 6) &&
+            Math.abs(p.z) > 1.25) ||
+          (s.flags.fuse && s.time - p.entered > 3.4)),
+    )
+    if (caller) wakeWatchman(s, caller)
+  }
   const inHall = visible.find((p) => p.room === 'hall' && p.z < -8.5)
   if (inHall) special(s, inHall, 'visitor')
   const rain = visible.find((p) => p.room === 'ward' && p.z < 2.85)
@@ -712,7 +875,17 @@ export function step(s, dt, inputs = {}) {
   }
   for (const a of online) {
     const input = inputs[a.id]
-    move(a, !input?.room || input.room === a.room ? input : null, dt)
+    if (a.climbing !== undefined) {
+      if (s.time - a.climbing >= climbDuration) {
+        delete a.climbing
+        jump(s, a, 'zero')
+        s.flags.remembered = true
+        mark(s, a, 'passage')
+      }
+    } else if (a.pryTarget) {
+      a.speed = 0
+      if (s.time >= a.interact) finishPry(s, a)
+    } else move(a, !input?.room || input.room === a.room ? input : null, dt)
   }
   const living = online.filter((p) => !p.down)
   director(s, living, cfg, dt)

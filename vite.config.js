@@ -11,7 +11,9 @@ export default defineConfig(async ({ mode }) => ({
   publicDir: single(mode) ? false : 'public',
   define: {
     __ENCOUNTERS__:
-      mode === 'encounters' ? JSON.stringify((await import('./tools/encounters.mjs')).encounters()) : 'null',
+      mode === 'encounters'
+        ? JSON.stringify((await import('./tools/encounters.mjs')).previewChapters())
+        : 'null',
   },
   // Keep the background builder separately cacheable on the web; only the
   // downloadable single-page edition needs a blob-backed worker.

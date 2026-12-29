@@ -1,0 +1,445 @@
+/* The service plate sits behind the green louvers under the east valve.
+   Reuse the same oxidation atlas as the breaker panel in the duty office. */
+.reply .rp-housing {
+  --rp-worn: var(--mk-surfaces) right bottom/207% 207%;
+  --rp-oxide: linear-gradient(122deg, #286b62a2, #19423792 50%, #0b2b2aa4), var(--rp-worn);
+  width: 97em;
+  height: 91em;
+  border-radius: 2.35em;
+  background: var(--rp-oxide);
+  box-shadow:
+    inset 0.33em 0.42em 0.34em #e0d8b998,
+    inset 0 0 0 1.45em #36291433,
+    inset 0.45em 0.48em 0.31em 1.5em #020b0988,
+    inset -0.31em -0.34em 0.35em 1.5em #828f7775,
+    inset 0 -1.15em 0.33em #0b110d,
+    0 1.25em 0 #1b251e,
+    0 1.55em 0.22em 0.33em #090d0b;
+}
+.reply .rp-housing::before {
+  content: '';
+  position: absolute;
+  inset: 3em;
+  z-index: -1;
+  border-radius: 1.3em;
+  box-shadow: inset 0 0 3.52em #020e0d9d;
+  background: radial-gradient(ellipse at 49% 39%, transparent 32%, #02070649);
+}
+.reply .rp-housing::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--rp-worn);
+  mix-blend-mode: overlay;
+  opacity: 0.45;
+}
+.reply .mk-bolts {
+  inset: 4em 3.85em 4.62em;
+}
+.reply .mk-bolts .mk-screw {
+  width: 3.7em;
+  height: 3.7em;
+}
+.reply .mk-plate {
+  position: absolute;
+  width: 10.6em;
+  left: 50%;
+  top: 1.32em;
+  transform: translateX(-50%) rotate(-0.38deg);
+  font-size: 4.25em;
+  letter-spacing: 0.13em;
+  color: #ecd4a6;
+  background:
+    linear-gradient(118deg, #88391fe3, #4a1811e6),
+    var(--mk-surfaces) right 90%/204% 424%;
+}
+.reply .rp-notches {
+  display: flex;
+  position: absolute;
+  top: 7.2em;
+  left: 12.86em;
+  gap: 2.62em;
+  transform: rotate(7deg);
+}
+.reply .rp-notches i {
+  width: 0.42em;
+  height: 7em;
+  background: linear-gradient(transparent, #211509 13% 83%, transparent);
+  border-radius: 100%;
+  box-shadow: 0.32em 0.08em 0.18em #b48154;
+  transform: rotate(-3deg);
+}
+.reply .rp-notches i:nth-child(2) {
+  height: 6.57em;
+  transform: rotate(6deg);
+}
+.reply .rp-notches i:last-child {
+  margin-left: 3.2em;
+  transform: rotate(-4deg);
+}
+.reply .rp-lamp {
+  position: absolute;
+  right: 15.6em;
+  top: 7.27em;
+  font-size: 1.1em;
+}
+.reply .rp-lamp .mk-lamp::before {
+  background: radial-gradient(circle at 37% 28%, #fff, #fff8bf 18%, #fdcd67 47%, #c7671b 79%, #784414);
+  box-shadow:
+    0 0 1em 0.46em #ffa934b8,
+    0 0 3em 1em #f98d2873;
+  transition: opacity 0.074s;
+}
+.reply.mk-no-flash .rp-lamp .mk-lamp::before {
+  box-shadow: none;
+  opacity: 0;
+}
+.reply.mk-no-flash [data-active='true'] .mk-lamp::before {
+  opacity: 0.4;
+}
+.reply .rp-vents {
+  position: absolute;
+  bottom: 11em;
+  left: 5.51em;
+}
+.reply .rp-vents + .rp-vents {
+  left: auto;
+  right: 5.51em;
+  transform: scaleX(-1);
+}
+.reply .rp-vents i {
+  width: 7.5em;
+  height: 3.5em;
+  border-radius: 1em;
+  margin-top: 1.55em;
+  background: linear-gradient(#667568, #374438 20%, #16221b 51%, #090c0a 58%, #090805 94%, #3d3c2e);
+  box-shadow:
+    0 0.21em 0.23em #849277,
+    0 -0.17em 0.25em #101609;
+}
+.reply .rp-vents i:nth-child(2) {
+  width: 10.6em;
+}
+.reply .rp-vents i:nth-child(3) {
+  width: 14.5em;
+}
+.reply .rp-vents i:nth-child(4) {
+  width: 20em;
+}
+
+/* Bolted flange and a flared, turned brass speaking tube. The darker
+   return at one side of the bore offsets the grille behind the opening. */
+.reply .rp-flange {
+  position: absolute;
+  left: 12em;
+  top: 15em;
+  width: 73em;
+  height: 73em;
+  border-radius: 50%;
+  background: linear-gradient(108deg, #8b6d4055, #311c0a5c 55%, #161808a2), var(--rp-worn);
+  box-shadow:
+    0 0 0.3em 0.35em #0f150e,
+    0 0.68em 0 0.54em #324136,
+    0 1.28em 1.23em 0.68em #05100ac2,
+    inset 0.21em 0.33em 0.13em #d0aa68b0,
+    inset -0.21em -0.34em 0.18em #27190e,
+    inset 0 0 0 1em #2014057c;
+}
+.reply .rp-flange i {
+  position: absolute;
+  top: calc(50% - 1.53em);
+  left: calc(50% - 1.53em);
+  width: 3.06em;
+  height: 3.06em;
+  border-radius: 50%;
+  background: #312014;
+  box-shadow:
+    0 0 0 0.27em #130e07,
+    0 0 0 0.46em #85633e;
+}
+.reply .rp-flange i::before {
+  content: '';
+  position: absolute;
+  inset: 0.05em;
+  background: var(--mk-iron);
+  clip-path: polygon(0 27%, 50% 0, 100% 27%, 100% 73%, 50% 100%, 0 73%);
+}
+.reply .rp-flange i::after {
+  content: '';
+  position: absolute;
+  inset: 0.7em;
+  border-radius: 50%;
+  background: linear-gradient(#574934, #877157);
+  box-shadow: 0 0.12em 0.06em #231709;
+}
+.reply button[data-role='tube'] {
+  position: absolute;
+  top: 20em;
+  left: 17em;
+  width: 63em;
+  height: 63em;
+  border-radius: 50%;
+  background: linear-gradient(#39250b, #a0622a 89%, #372414 97%);
+  box-shadow:
+    0.1em 1.72em 2em 0.81em #080707ec,
+    0 -0.6em 0.96em 0.16em #0f0b05;
+  outline-offset: 1.1em;
+}
+.reply button[data-role='tube']:hover,
+.reply button[data-role='tube']:active {
+  filter: none;
+}
+.reply .rp-bell,
+.reply .rp-cone,
+.reply .rp-throat {
+  position: absolute;
+  border-radius: 50%;
+}
+.reply .rp-bell {
+  inset: -1em 0 1em;
+  background: var(--mk-radial);
+  box-shadow:
+    0 0.37em 0.16em #dfae6b,
+    0 1.03em 0.19em #352213,
+    inset 0.25em 0.32em 0.27em #ffebac,
+    inset -0.26em -0.3em 0.25em #7e4f2c,
+    inset 0 0 0.66em 0.7em #422711c2,
+    inset 0 0 0 1.05em #a57543,
+    inset 0 0 0 1.23em #402411,
+    inset 0 0 0 1.42em #d4a568;
+}
+.reply .rp-cone {
+  overflow: hidden;
+  inset: 3.76em;
+  background:
+    radial-gradient(
+      ellipse at 50% 57%,
+      #0e0603 0 16%,
+      #160a04f5 19%,
+      #15080397 32%,
+      #4a290f34 52%,
+      #fff0a818 74%
+    ),
+    repeating-radial-gradient(
+      ellipse at 50% 57%,
+      #ffd9950e 0 0.08em,
+      #4322070c 0.22em 0.45em,
+      #ffd9950e 0.52em
+    ),
+    conic-gradient(
+      from 24deg at 50% 57%,
+      #3a1d09,
+      #794018 5%,
+      #ce9146 9%,
+      #915829 14%,
+      #503111 21%,
+      #a16a30 29%,
+      #eeb158 35%,
+      #8e4f24 42%,
+      #9b5e22 50%,
+      #e5b15f 57%,
+      #fbd88a 62%,
+      #a3642a 68%,
+      #77411a 74%,
+      #da9545 81%,
+      #ad5e20 85%,
+      #6e3b17 91%,
+      #3a1d09
+    );
+  box-shadow:
+    0 0 0.18em 0.25em #53331c,
+    0 0 0.12em 0.41em #e7bb7c,
+    inset 0.58em 1.1em 3.1em 0.33em #291404c9,
+    inset -0.18em -0.34em 0.37em #f0ba67;
+}
+.reply .rp-cone::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--mk-surfaces) right bottom/205% 208%;
+  opacity: 0.36;
+  mix-blend-mode: soft-light;
+  transform: rotate(36deg);
+}
+.reply .rp-throat {
+  inset: 40.5% 33.5% 26.5%;
+  background: linear-gradient(138deg, #543019af, #140b05b9), var(--rp-worn);
+  box-shadow:
+    0 0.3em 0.32em 0.18em #170902,
+    0 -0.16em 0.33em 0.27em #98632a,
+    0 0 0.71em 0.92em #140904,
+    0 0.28em 0.41em 1.05em #b98749,
+    0 0 0.35em 1.34em #381d08,
+    0 -1.39em 2.03em 1.41em #120902bf,
+    inset 0 0.95em 1.31em #0e0703e8;
+}
+.reply .rp-throat i {
+  position: absolute;
+  width: 12.5%;
+  height: 12.5%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #080604;
+  box-shadow:
+    0 -0.19em 0.12em #190b03,
+    0 0.17em 0.15em #cb915193;
+}
+
+/* Record each beat in the four ruled spaces on the dispatch slip. */
+.reply .reply-beats {
+  display: flex;
+  margin-top: 0.73em;
+  border: 1px solid #764728a1;
+  background: #fff4d328;
+}
+.reply .reply-beats i {
+  display: grid;
+  position: relative;
+  flex: 1;
+  height: 3em;
+  place-items: center;
+}
+.reply .reply-beats i + i {
+  border-left: 1px solid #764728a1;
+}
+.reply .reply-beats small {
+  position: absolute;
+  left: 0.32em;
+  top: 0.25em;
+  font: 500 0.74em/1 var(--mono);
+  color: #713a1e;
+}
+.reply .reply-beats b {
+  font: 700 1.55em/1.3 var(--serif);
+  color: #8c1e12dc;
+  mix-blend-mode: multiply;
+  transform: rotate(-7deg);
+  padding: 0 0.16em;
+  border: 0.065em solid;
+  outline: 0.025em solid;
+  outline-offset: -0.145em;
+}
+.reply .reply-beats i:nth-child(even) b {
+  transform: rotate(5deg);
+}
+.reply .reply-beats [data-beat='0'] b {
+  color: #274445df;
+}
+.reply .reply-beats b:empty {
+  display: none;
+}
+.reply .mk-actions [data-role='knock'] {
+  background:
+    linear-gradient(115deg, #983b2af5, #671e15eb),
+    var(--mk-surfaces) right 85%/212% 465%;
+  color: #ffebcd;
+  box-shadow: inset 0 0 0 2px #63271d;
+  border-color: #c3855e;
+}
+.reply .mk-actions button {
+  letter-spacing: 0.09em;
+  font: 700 1em var(--serif);
+}
+.reply .mk-actions kbd {
+  display: none;
+  padding: 0.17em 0.25em;
+  border: 1px solid #e8d3ad88;
+  color: #f8deb6dc;
+  font: 400 0.69em/1.3 var(--sans);
+  letter-spacing: 0;
+}
+@media (hover: hover) and (min-width: 1000px) and (min-height: 600px) {
+  .reply .mk-actions kbd {
+    display: inline-block;
+  }
+}
+.reply .rp-assist {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3em;
+  margin-top: calc(0.4 * var(--mk-gap));
+}
+.reply .rp-assist button {
+  gap: 0.4em;
+  min-height: var(--mk-button);
+  min-width: 4em;
+  padding-inline: 0.3em;
+  color: #dcc69e;
+  font: 500 0.95em var(--sans);
+  letter-spacing: 0.09em;
+}
+.reply .rp-assist [aria-pressed='true'] {
+  color: #ffcc7e;
+}
+.reply .mk-message {
+  min-height: 2.81em;
+}
+@media (max-height: 560px) and (orientation: landscape), (max-height: 680px) and (orientation: portrait) {
+  .reply .reply-beats {
+    margin-top: 0.31em;
+  }
+  .reply .reply-beats i {
+    height: 2.61em;
+  }
+  .reply .reply-beats b {
+    font-size: 1.34em;
+  }
+  .reply .rp-assist {
+    margin-top: 0;
+  }
+  .reply .mk-actions {
+    margin-top: 0.06em;
+  }
+  .reply .mk-message {
+    min-height: 2.65em;
+  }
+}
+@media (orientation: portrait) {
+  .reply .mk-art {
+    font-size: min(0.85vw, 0.44dvh, 5.41px);
+  }
+}
+@media (orientation: portrait) and (max-height: 880px) {
+  .reply [data-role='close'] {
+    top: max(2px, env(safe-area-inset-top));
+    right: max(2px, env(safe-area-inset-right));
+    background: none;
+    border: 0;
+  }
+  .mechanism.reply {
+    padding-top: max(39px, env(safe-area-inset-top));
+  }
+}
+@media (orientation: portrait) and (max-height: 620px) {
+  .mechanism.reply {
+    --mk-gap: 6px;
+    --mk-width: min(91vw, 350px);
+    padding-block: max(38px, env(safe-area-inset-top)) max(5px, env(safe-area-inset-bottom));
+  }
+  .reply .mk-art {
+    font-size: min(0.8vw, 0.45dvh);
+  }
+  .reply .mk-paper {
+    padding: 0.6em 0.8em;
+    line-height: 1.36;
+  }
+}
+@media (orientation: portrait) and (max-height: 535px) {
+  .mechanism.reply {
+    padding-top: max(10px, env(safe-area-inset-top));
+    --mk-button: 38px;
+    --mk-gap: 4px;
+  }
+  .reply .mk-art {
+    font-size: min(0.72vw, 1dvh - 2.65px);
+  }
+  .reply .mk-document-title {
+    font-size: 1.08em;
+    padding-bottom: 0.12em;
+    margin-bottom: 0.13em;
+  }
+}

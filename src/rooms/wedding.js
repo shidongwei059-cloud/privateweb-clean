@@ -39,6 +39,9 @@ export const layout = {
     loot1: [-3.99, 0.931, -0.41, PI / 2],
     loot2: [3.79, 0.931, -5.46, -PI / 2],
     omen: [-1.05, 1.49, -2.49, 0],
+    blueCup: [-0.471, 1.305, -5.336, 0],
+    redCup: [0.471, 1.305, -5.336, 0],
+    supper: [1.055, 0.72, -2.65, 0],
   },
   lights: [
     [-1.99, 2.68, -3.23, 0xff4426, 1.23, 4.65],
@@ -761,7 +764,7 @@ export function furnish(kit) {
   armchair(kit, 1.05, -2.7)
   redString(kit)
   attendants.forEach((a, i) => attendant(kit, a, i))
-  bride(kit)
+  kit.articulate('paperBride', () => bride(kit))
   votivePaper(kit)
 }
 

@@ -131,6 +131,7 @@ const fillColors = {
   office: [0.144, 0.178, 0.17],
   wedding: [0.185, 0.136, 0.128],
   zero: [0.115, 0.153, 0.169],
+  refuge: [0.112, 0.168, 0.19],
   archive: [0.147, 0.136, 0.129],
 }
 export function interior(id, { layout, furnish }, shared, prepared, programs) {

@@ -58,7 +58,7 @@ async function peer(host, request) {
     assert.ok(!target.locked, room + ' locked ' + key)
     const aim = (at) => ({
       yaw: bearing(at, target),
-      pitch: Math.atan2(target.y - 1.56, dist(at, target)),
+      pitch: Math.atan2(target.y - (room === 'refuge' ? 1.14 : 1.56), dist(at, target)),
     })
     const canAim = (at) => targeting(state, { ...p, x: at.x, z: at.z, ...aim(at) }, objects)?.key === key
     const goal = navigation(room)

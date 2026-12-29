@@ -1,0 +1,336 @@
+/* The office phone uses the same flashlight, evidence and controls as
+   the other mechanisms. One em on the instrument equals six SVG units. */
+.callback .cb-phone {
+  margin-left: -3em;
+  width: 100em;
+  height: 100em;
+}
+.callback .cb-body {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: initial;
+  stroke: none;
+  overflow: visible;
+}
+.callback .cb-receiver {
+  transform-origin: 318px 76px;
+  transition: transform 160ms ease-out;
+}
+.callback.cb-lifted:not(.mk-reduced) .cb-receiver {
+  transform: translate(-5px, -16px) rotate(-2deg);
+}
+.callback .cb-dial {
+  position: absolute;
+  width: 66.6667em;
+  height: 66.6667em;
+  left: 19.6667em;
+  top: 23.6667em;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #120e0a77, #100e0ca8 59%, #090502e0 71%),
+    var(--mk-surfaces) 100% 100%/208% 208%;
+  box-shadow:
+    inset 0 0 0 0.25em #0d0804,
+    inset 0 0 0 0.46em #ebc282,
+    inset 0 0 0 1.23em #5a3917,
+    inset 0 0 0 1.76em #190d08,
+    0 -0.27em 0.12em #e6ad67,
+    0 0 0 0.69em #1c0b06,
+    0 0.56em 0.09em 0.73em #3f2114,
+    0 1.25em 0.57em 0.87em #1b0904,
+    0 2em 1.65em 1.6em #220803db;
+  touch-action: none;
+}
+.callback .cb-dial > svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  stroke: none;
+  pointer-events: none;
+  border-radius: 50%;
+}
+.callback .cb-wheel {
+  transform-origin: center;
+}
+.callback button[data-role='digit'] {
+  position: absolute;
+  display: flex;
+  transform: translate(-50%, -50%);
+  width: 19.5%;
+  height: 19.5%;
+  border-radius: 50%;
+  touch-action: none;
+  cursor: grab;
+  clip-path: circle(50%);
+}
+.callback button[data-role='digit'] span {
+  display: grid;
+  place-items: center;
+  width: 81%;
+  height: 81%;
+  color: #201509;
+  background:
+    linear-gradient(135deg, #fff1c397, #f4d28b6e),
+    var(--mk-wall) 44% 12%/370% 320%;
+  border-radius: 50%;
+  font: 700 6.34em/1 var(--mono);
+  text-shadow: 0 0.028em #fff4c8;
+  box-shadow:
+    inset 0.025em 0.13em 0.19em 0.038em #140b02e0,
+    inset -0.01em -0.09em 0.13em #a1672b82;
+}
+.callback button[data-value='0'] span {
+  color: #83220c;
+}
+.callback button[data-role='digit']:is(:focus-visible, :active) span {
+  background: #ffda8e;
+}
+.callback button[data-role='digit']:focus-visible {
+  outline: 0;
+  box-shadow: inset 0 0 0 0.65em #ffeec0;
+}
+.callback.cb-turning button[data-role='digit'] {
+  cursor: grabbing;
+  filter: none;
+}
+.callback .cb-medallion {
+  pointer-events: none;
+  position: absolute;
+  inset: 23.7%;
+  padding: 3.9%;
+  border-radius: 50%;
+  background: var(--mk-radial);
+  box-shadow:
+    inset 0 0 0 0.26em #dcba7c8c,
+    0 0 0 0.36em #150e08,
+    0 0 0 0.6em #ba965f91,
+    0 0.54em 1em 0.7em #120904c9;
+}
+.callback .cb-medallion::before {
+  content: '';
+  position: absolute;
+  inset: 3.6%;
+  border-radius: 50%;
+  background: repeating-radial-gradient(closest-side, #332010 0 0.3em, #956b40 0.43em, #241307 0.62em);
+}
+.callback .cb-medallion div {
+  position: relative;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  color: #4b2213;
+  background:
+    linear-gradient(110deg, #f2d29055, #9c5c2d42),
+    var(--mk-wall) 5% 10%/148% 180%;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0.85em 1.68em 0.57em #3816018a,
+    0 0 0 0.37em #261306,
+    0 0 0 0.68em #ccac75;
+  text-shadow: 0 0.12em #ffdfad;
+  transform: rotate(-3deg);
+}
+.callback .cb-medallion div::before {
+  position: absolute;
+  inset: 7%;
+  content: '';
+  border-radius: 50%;
+  border: 0.19em solid #5d362487;
+  outline: 0.14em solid #8f5f3377;
+  outline-offset: 0.46em;
+  background: var(--mk-glaze);
+}
+.callback .cb-medallion span {
+  font: 700 4.5em/1.39 var(--serif);
+  letter-spacing: 0.1em;
+  text-indent: 0.1em;
+  padding: 0.09em 0.41em 0.15em;
+  border-block: 0.047em solid #552b1b9c;
+  box-shadow: 0 0.13em 0 -0.093em #552b1b8c;
+}
+
+.callback .cb-medallion svg {
+  width: 16em;
+  height: 6.4em;
+  margin: 0 0 1em;
+  fill: #8f2b19;
+  stroke: none;
+}
+.callback .cb-stop {
+  pointer-events: none;
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  width: 26%;
+  height: 6%;
+  background: linear-gradient(#968877, #fcebc2 10%, #645743 25%, #322711 74%, #ac9768 87%, #342316);
+  border-radius: 0.8em 0.6em 1em 0.9em;
+  box-shadow:
+    0 0 0.1em 0.2em #2b1c0c,
+    0.65em 0.93em 0.69em 0.38em #090500c4;
+  transform-origin: 0 50%;
+  transform: rotate(44deg) translateX(13em);
+}
+.callback .cb-stop::before {
+  content: '';
+  position: absolute;
+  inset: 12% 3% 25% 1%;
+  border-radius: 0.57em;
+  background: linear-gradient(
+    100deg,
+    #43321d,
+    #a69772 6%,
+    #fff2c9 13%,
+    #bea77d 48%,
+    #5b5342 79%,
+    #d3b894 93%,
+    #64553e
+  );
+  box-shadow: inset 0.12em 0.18em 0.14em #fff0d181;
+}
+.callback .cb-stop::after {
+  content: '';
+  position: absolute;
+  right: 1.16em;
+  top: 0.58em;
+  width: 2em;
+  height: 2em;
+  background: linear-gradient(14deg, transparent 40%, #372515 41% 56%, transparent 60%), var(--mk-iron);
+  border-radius: 50%;
+  box-shadow:
+    0 0.1em 0.15em 0.12em #2d1b0e,
+    0 -0.08em 0.09em 0.16em #ffe5ad;
+}
+
+.callback .cb-dial::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--mk-surfaces) 99% 99%/215% 215%;
+  opacity: 0.24;
+  mix-blend-mode: overlay;
+  border-radius: 50%;
+}
+.callback .mk-paper strong {
+  display: inline;
+  font-size: 1.31em;
+  letter-spacing: 0.08em;
+  color: #7a2015;
+}
+.callback .cb-entry {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.35em;
+  margin-top: calc(0.32 * var(--mk-gap));
+}
+.callback .cb-entry button {
+  flex: none;
+  min-height: var(--mk-button);
+  gap: 0.32em;
+  padding-inline: 0.32em;
+  font: 500 0.94em var(--sans);
+  color: #e1d4bc;
+  letter-spacing: 0.1em;
+}
+.callback .cb-entry button[data-role='hang']:not(.cb-recall) svg {
+  color: #ed9075;
+  transform: rotate(135deg);
+}
+.callback .cb-entry output {
+  display: flex;
+  gap: 0.36em;
+  font: 600 1.68em/1.2 var(--mono);
+  color: #f7e1bc;
+}
+.callback .cb-entry output span {
+  width: 1.06em;
+  height: 1.23em;
+  text-align: center;
+  border-bottom: 2px solid #bd9f736b;
+}
+.callback .cb-entry output span:not(:empty) {
+  border-color: #edce9b;
+}
+.callback .cb-entry output span:first-child {
+  margin-right: 0.26em;
+  color: #ffb895;
+  border-color: #c9765c;
+}
+.callback[data-feedback='wrong'] .cb-entry output span {
+  color: #ff9881;
+  border-color: currentColor;
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .callback .cb-entry {
+    margin-top: 0;
+  }
+  .callback .mk-paper p {
+    line-height: 1.44;
+  }
+  .callback .mk-art {
+    font-size: min(calc(var(--mk-width) * 0.0049), 0.88dvh);
+  }
+}
+@media (orientation: portrait) {
+  .callback .mk-art {
+    font-size: min(0.862vw, 0.43dvh, 5.5px);
+  }
+  .callback .cb-entry {
+    margin-top: 0;
+  }
+}
+@media (max-height: 620px) and (orientation: portrait) {
+  .callback .mk-art {
+    font-size: min(0.87vw, 0.422dvh);
+  }
+}
+@media (max-width: 620px), (max-height: 385px) {
+  .callback .cb-entry button {
+    letter-spacing: 0;
+    padding-inline: 0.12em;
+  }
+  .callback .cb-entry output {
+    font-size: 1.52em;
+    gap: 0.28em;
+  }
+}
+
+@media (orientation: portrait) and (max-height: 800px) {
+  .callback [data-role='close'] {
+    top: max(2px, env(safe-area-inset-top));
+    right: max(2px, env(safe-area-inset-right));
+    background: none;
+    border: 0;
+  }
+  .mechanism.callback {
+    padding-top: max(34px, env(safe-area-inset-top));
+  }
+}
+/* Short portrait windows need the full line width for the extension
+   and the uncollected clue. Keep a clear touch area beside the receiver. */
+@media (orientation: portrait) and (max-height: 550px) {
+  .mechanism.callback {
+    --mk-gap: 5px;
+    --mk-width: min(91vw, 350px);
+    padding-block: max(8px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-bottom));
+  }
+  .callback .mk-art {
+    font-size: min(0.72vw, 0.417dvh);
+  }
+  .callback .mk-paper {
+    padding: 0.54em 0.82em;
+    line-height: 1.4;
+  }
+  .callback .mk-document-title {
+    font-size: 1.08em;
+    padding-bottom: 0.1em;
+    margin-bottom: 0.19em;
+  }
+}
